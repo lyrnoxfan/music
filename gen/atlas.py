@@ -47,7 +47,7 @@ def build(count, html_path, out=None, worker_src=None, chunk_mib=20):
             f.write('<script type="application/json" id="data-%d">%s</script>\n' % (block, payload))
         f.write(end)
     if out:
-        writer = ChunkWriter(out, chunk_mib * 262144)
+        writer = ChunkWriter(out, chunk_mib * 1024 * 1024)
         with target.open(encoding='utf-8') as f:
             for line in f:
                 writer.write(line)

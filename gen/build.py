@@ -98,7 +98,8 @@ def load_stars(path, mag_limit=6.5):
         r = csv.DictReader(f)
         for row in r:
             try:
-                mag = float(row["mag"]); ra = float(row["ra"]); dec = float(row["dec"])
+                # HYG's `ra` is in hours (0..24); the star map projects degrees (0..360).
+                mag = float(row["mag"]); ra = float(row["ra"]) * 15.0; dec = float(row["dec"])
             except (ValueError, KeyError):
                 continue
             if mag > mag_limit:
