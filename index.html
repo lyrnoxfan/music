@@ -37,25 +37,15 @@
     <button id="lab-random" class="lab-random">🎲 随机画线</button>
     <label class="lab-tempo">速度 <input id="lab-tempo" type="range" min="60" max="130" value="88" aria-label="速度"><output id="lab-bpm">88</output></label>
     <span id="lab-count" class="lab-count"></span>
+    <span class="lab-len">长度 <output id="lab-length">32</output> 格 <button id="lab-extend" class="lab-extend" title="在末尾接上 16 格">＋16 格</button></span>
     <button id="lab-reset" class="lab-reset" title="恢复初始的两件乐器">重置</button>
   </div>
   <div id="instruments" class="instruments"></div>
   <button id="add-instrument" class="add-instrument">＋ 加一件乐器</button>
-  <p class="lab-hint">不必担心跑调——音高会轻轻吸附到五声音阶，怎么画都合得来。每个格子是一拍，四小节循环播放。</p>
+  <p class="lab-hint">不必担心跑调——音高会轻轻吸附到五声音阶，怎么画都合得来。没有小节：一条线循环播放，按「＋16 格」可以一直延长。</p>
   <p id="lab-status" class="lab-status" role="status" aria-live="polite">先拖动一条线，或者点「随机画线」。</p>
 </section>
 
-<section class="about" aria-labelledby="about-title">
-  <h2 id="about-title">关于一曲</h2>
-  <p>「一曲」是一个只做纯音乐的网页。所有声音都在你的浏览器里实时合成——不上传、不登录、没有广告。</p>
-  <dl>
-    <div><dt>听一首</dt><dd>选一个心情和脚步，从完整的手写乐句里排出一首新曲：陈述、回答、再现、过门、高潮、尾声。</dd></div>
-    <div><dt>自己作曲</dt><dd>每件乐器一条线。上下拖动画音高，拖到最底部留白；也可以让「随机画线」替你画。</dd></div>
-  </dl>
-  <p class="small">音色采样来自 FluidR3_GM（Frank Wen，MIT 许可）与回声工坊合成器（MIT 许可）。</p>
-</section>
-
-<footer class="site-footer"><span>为散步、发呆，和不想说话的时刻。</span><span><a href="https://github.com/lyrnoxfan/music" target="_blank" rel="noreferrer">GitHub</a> · © 2026 一曲</span></footer>
 </main>
 <script src="./samples/manifest.js"></script><script src="./blocks/themes.js"></script><script src="./blocks/composer.js"></script><script src="./blocks/player.js"></script><script src="./blocks/app.js"></script><script src="./blocks/lab.js"></script><script src="./blocks/lab-ui.js"></script>
 </body></html>

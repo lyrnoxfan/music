@@ -1,6 +1,6 @@
 const Lab = (() => {
   const A = typeof AudioEngine === 'undefined' ? require('./player.js') : AudioEngine;
-  const STEPS = 16, HARD_LIMIT = 128, SCALE = [0, 2, 4, 7, 9];
+  const DEFAULT_STEPS = 32, MIN_STEPS = 8, MAX_STEPS = 512, HARD_LIMIT = 128, SCALE = [0, 2, 4, 7, 9];
   const PAD = { top: 16, bottom: 50, rest: 26 }; // lane geometry, shared by drawing and hit-testing
   const FAMILIES = [['lead', '旋律'], ['harmony', '和声'], ['bass', '低音'], ['drum', '打击']];
   const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -48,23 +48,23 @@ const Lab = (() => {
     cello: [36, null, 43, null, 48, 43, 36, null, 45, null, 52, null, 43, 36, 43, null],
     strings: [60, 60, 64, 64, 67, 67, 64, 64, 57, 57, 60, 60, 55, 55, 60, 60],
   };
-  function defaultNotes(id) {
-    if (HAND[id]) return HAND[id].slice();
+  function defaultNotes(id, steps = DEFAULT_STEPS) {
+    if (HAND[id]) return Array.from({ length: steps }, (_, i) => HAND[id][i % HAND[id].length]);
     const list = scaleNotes(id), at = f => list[Math.round(f * (list.length - 1))], family = voice(id).family;
-    if (family === 'drum') return Array.from({ length: STEPS }, (_, i) => i % 4 === 0 ? list[0] : null);
-    if (family === 'lead') return [.5, .58, .66, .58, .5, .42, .5, .58, .6, .7, .78, .7, .6, .5, .42, .34].map((f, i) => i === 7 ? null : at(f));
-    if (family === 'harmony') return Array.from({ length: STEPS }, (_, i) => at(.3 + [0, .22, .36, .22][i % 4]));
-    return Array.from({ length: STEPS }, (_, i) => i % 2 ? null : at(.45 + [0, .15, .1, .15][(i / 2) % 4]));
+    if (family === 'drum') return Array.from({ length: steps }, (_, i) => i % 4 === 0 ? list[0] : null);
+    if (family === 'lead') { const base = [.5, .58, .66, .58, .5, .42, .5, .58, .6, .7, .78, .7, .6, .5, .42, .34]; return Array.from({ length: steps }, (_, i) => i % 16 === 7 ? null : at(base[i % 16])); }
+    if (family === 'harmony') return Array.from({ length: steps }, (_, i) => at(.3 + [0, .22, .36, .22][i % 4]));
+    return Array.from({ length: steps }, (_, i) => i % 2 ? null : at(.45 + [0, .15, .1, .15][(i / 2) % 4]));
   }
   /* A hand-drawn looking line: a smooth curve through five random heights, with a few rests.
    * Melody instruments play most beats; harmony and bass instruments leave more space. */
-  function randomLine(id, seed) {
+  function randomLine(id, seed, steps = DEFAULT_STEPS) {
     const r = rng(seed), list = scaleNotes(id), top = list.length - 1;
     const anchors = Array.from({ length: 5 }, () => .12 + r() * .76), drift = (r() - .5) * .5, wobble = r() * .1, phase = r() * 6.2832;
     const gap = voice(id).family === 'lead' ? 0 : voice(id).family === 'harmony' ? 3 : 2;
-    const line = Array.from({ length: STEPS }, (_, i) => {
-      const x = i / (STEPS - 1) * 4, k = Math.min(3, Math.floor(x)), f = x - k, ease = f * f * (3 - 2 * f);
-      const level = anchors[k] + (anchors[k + 1] - anchors[k]) * ease + drift * (i / (STEPS - 1) - .5) + Math.sin(i * .9 + phase) * wobble;
+    const line = Array.from({ length: steps }, (_, i) => {
+      const x = i / (steps - 1) * 4, k = Math.min(3, Math.floor(x)), f = x - k, ease = f * f * (3 - 2 * f);
+      const level = anchors[k] + (anchors[k + 1] - anchors[k]) * ease + drift * (i / (steps - 1) - .5) + Math.sin(i * .9 + phase) * wobble;
       const rest = gap ? i % gap === gap - 1 && r() < .65 : r() < .07;
       return rest ? null : list[Math.round(Math.max(0, Math.min(1, level)) * top)];
     });
@@ -88,7 +88,7 @@ const Lab = (() => {
     return list[Math.round(level * (list.length - 1))];
   }
 
-  function initial() { return { bpm: 88, parts: [{ id: 'flute', on: true, notes: defaultNotes('flute') }, { id: 'felt', on: true, notes: defaultNotes('felt') }] }; }
+  function initial() { return { bpm: 88, steps: DEFAULT_STEPS, parts: [{ id: 'flute', on: true, notes: defaultNotes('flute') }, { id: 'felt', on: true, notes: defaultNotes('felt') }] }; }
   // No practical ceiling on the user side: instruments can be added freely and can repeat.
   // The next instrument is the one used the fewest times, so repeated additions spread evenly.
   function add(state) {
@@ -96,7 +96,7 @@ const Lab = (() => {
     const counts = new Map(VOICES.map(v => [v.id, 0]));
     for (const part of state.parts) counts.set(part.id, counts.get(part.id) + 1);
     const id = [...counts].sort((a, b) => a[1] - b[1])[0][0];
-    state.parts.push({ id, on: true, notes: defaultNotes(id) });
+    state.parts.push({ id, on: true, notes: defaultNotes(id, state.steps || DEFAULT_STEPS) });
     return id;
   }
   /* 1-based number of a part among the parts sharing its instrument, for card labels. */
@@ -105,17 +105,27 @@ const Lab = (() => {
     if (same.length < 2) return 1;
     return same.indexOf(part) + 1;
   }
-  function randomize(state, seed) { state.parts.forEach((p, i) => { p.notes = randomLine(p.id, (seed + i * 977) >>> 0); }); return state; }
+  function randomize(state, seed) { state.parts.forEach((p, i) => { p.notes = randomLine(p.id, (seed + i * 977) >>> 0, state.steps || DEFAULT_STEPS); }); return state; }
   function used(state) {
     const ids = new Set();
     for (const p of state.parts) if (p.on) for (const n of p.notes) if (n !== null) ids.add(A.sampleId(p.id, n));
     return [...ids];
   }
+  /* Lengthen every line by `by` cells (null = rest): the sketch has no fixed size. */
+  function grow(state, by = 16) {
+    const next = Math.min(MAX_STEPS, (state.steps || DEFAULT_STEPS) + by);
+    const add = next - (state.steps || DEFAULT_STEPS);
+    if (add <= 0) return state;
+    state.steps = next; state.parts.forEach(p => { while (p.notes.length < next) p.notes.push(null); });
+    return state;
+  }
   function validate(raw) {
     if (!raw || !Number.isInteger(raw.bpm) || raw.bpm < 60 || raw.bpm > 130 || !Array.isArray(raw.parts) || !raw.parts.length || raw.parts.length > HARD_LIMIT) throw Error('草稿格式不正确');
-    return { bpm: raw.bpm, parts: raw.parts.map(p => {
+    const steps = raw.steps === undefined ? (raw.parts[0]?.notes?.length ?? 0) : raw.steps;
+    if (!Number.isInteger(steps) || steps < MIN_STEPS || steps > MAX_STEPS) throw Error('草稿长度不正确');
+    return { bpm: raw.bpm, steps, parts: raw.parts.map(p => {
       const v = p && voice(p.id), allowed = v ? scaleNotes(v.id) : [];
-      if (!v || typeof p.on !== 'boolean' || !Array.isArray(p.notes) || p.notes.length !== STEPS || p.notes.some(n => n !== null && !allowed.includes(n))) throw Error('草稿音符不正确');
+      if (!v || typeof p.on !== 'boolean' || !Array.isArray(p.notes) || p.notes.length !== steps || p.notes.some(n => n !== null && !allowed.includes(n))) throw Error('草稿音符不正确');
       return { id: p.id, on: p.on, notes: p.notes.slice() };
     }) };
   }
@@ -135,14 +145,14 @@ const Lab = (() => {
     }
     function schedule(ticket) {
       if (!playing || ticket !== epoch) return;
-      const step = 60 / state.bpm;
-      while (next < STEPS && start + next * step < ctx.currentTime + .22) {
+      const total = state.steps || DEFAULT_STEPS, step = 30 / state.bpm; // one cell = half a beat
+      while (next < total && start + next * step < ctx.currentTime + .22) {
         const i = next++, at = start + i * step;
         state.parts.forEach((part, index) => {
           const n = part.notes[i]; if (!part.on || n === null) return;
           // A run of the same note is held as ONE sound: only its first step starts a note.
           if (i > 0 && part.notes[i - 1] === n) return;
-          let run = 1; while (i + run < STEPS && part.notes[i + run] === n) run++;
+          let run = 1; while (i + run < total && part.notes[i + run] === n) run++;
           load(A.sampleId(part.id, n)).then(buffer => {
             if (!playing || ticket !== epoch || ctx.currentTime > at + .1) return;
             // Pitch comes from the instrument sample nearest to the note.
@@ -166,7 +176,7 @@ const Lab = (() => {
         setTimeout(() => { if (playing && ticket === epoch) onStep(i); }, Math.max(0, (at - ctx.currentTime) * 1000));
       }
       // The sketch loops, so a line can be redrawn while it is sounding.
-      if (next >= STEPS) { start += STEPS * step; next = 0; }
+      if (next >= total) { start += total * step; next = 0; }
     }
     async function play() {
       await ctx.resume(); await Promise.all(used(state).map(load));
@@ -180,6 +190,6 @@ const Lab = (() => {
     }
     return { play, stop, ctx, get playing() { return playing; } };
   }
-  return { STEPS, HARD_LIMIT, PAD, FAMILIES, VOICES, noteName, initial, add, ordinal, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
+  return { DEFAULT_STEPS, MIN_STEPS, MAX_STEPS, HARD_LIMIT, PAD, grow, FAMILIES, VOICES, noteName, initial, add, ordinal, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
 })();
 if (typeof module !== 'undefined') module.exports = Lab;

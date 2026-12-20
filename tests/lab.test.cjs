@@ -27,7 +27,7 @@ test('随机线可复现、落在音阶内、有音也有留白，相邻两拍�
   assert.equal(Lab.VOICES.length, 81);
   for (const v of Lab.VOICES) for (const seed of [1, 2, 3, 19731]) {
     const line = Lab.randomLine(v.id, seed), allowed = Lab.scaleNotes(v.id), at = line.map(n => n === null ? null : allowed.indexOf(n));
-    assert.deepEqual(line, Lab.randomLine(v.id, seed)); assert.equal(line.length, 16);
+    assert.deepEqual(line, Lab.randomLine(v.id, seed)); assert.equal(line.length, Lab.DEFAULT_STEPS);
     assert.ok(line.every(n => n === null || allowed.includes(n))); assert.ok(line.some(n => n !== null));
     const maxStep = Math.max(4, Math.ceil(allowed.length * .3));
     for (let i = 1; i < line.length; i++) if (at[i] !== null && at[i - 1] !== null) assert.ok(Math.abs(at[i] - at[i - 1]) <= maxStep, `${v.id} jumps at ${i}`);
@@ -61,7 +61,7 @@ test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { 
   for (const f of ['samples/manifest.js', 'blocks/themes.js', 'blocks/composer.js', 'blocks/player.js', 'blocks/app.js', 'blocks/lab.js', 'blocks/lab-ui.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), dom.getInternalVMContext());
   const $ = id => w.document.getElementById(id), wait = () => new Promise(r => setTimeout(r, 60));
   const cards = () => [...w.document.querySelectorAll('.instrument')], lanes = () => [...w.document.querySelectorAll('.pitch-line')], state = () => w.labDiagnostics().parts;
-  const ev = (type, y = 12) => new w.MouseEvent(type, { clientX: 20, clientY: y, bubbles: true });
+  const ev = (type, y = 12) => new w.MouseEvent(type, { clientX: 5, clientY: y, bubbles: true });
   try {
     w.document.querySelector('[data-mode="lab"]').click(); assert.equal($('lab-view').hidden, false); assert.equal(cards().length, 2);
     assert.equal($('lab-count').textContent, '2 件乐器 · 2 件在合奏');
@@ -69,7 +69,7 @@ test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { 
     const other = state()[1].notes.join();
     lanes()[0].dispatchEvent(ev('pointerdown')); lanes()[0].dispatchEvent(ev('pointerup'));
     assert.equal(state()[0].notes[0], Lab.scaleNotes('flute').at(-1)); assert.equal(state()[1].notes.join(), other);
-    assert.match(cards()[0].querySelector('.readout').textContent, /^第 1 拍 · /);
+    assert.match(cards()[0].querySelector('.readout').textContent, /^第 1 格 · /);
     // The inline picker offers every instrument and switches the part without a <select>.
     assert.equal(w.document.querySelectorAll('select').length, 0);
     cards()[0].querySelector('.voice-btn').click();
@@ -99,10 +99,19 @@ test('同音连格合成一个长音，不逐格重触发', async () => {
   class FakeCtx { constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 1 }; } createBufferSource() { const n = node({ playbackRate: { value: 1 } }); created.push(n); return n; } }
   const previous = globalThis.window; globalThis.window = { AudioContext: FakeCtx };
   try {
-    const state = { bpm: 60, parts: [{ id: 'flute', on: true, notes: [64, 64, 64, null, null, null, null, null, null, null, null, null, null, null, null, null] }] };
+    const state = { bpm: 60, steps: 16, parts: [{ id: 'flute', on: true, notes: [64, 64, 64, null, null, null, null, null, null, null, null, null, null, null, null, null] }] };
     const p = Lab.player(state, async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(44 + 400) }), () => {}, () => {});
     await p.play(); await new Promise(r => setTimeout(r, 20));
     assert.equal(created.length, 1, 'the three equal steps start one note, not three');
     p.stop();
   } finally { globalThis.window = previous; }
+});
+
+test('长度可变：默认 32 格，可以一直延长', () => {
+  const st = Lab.initial(); assert.equal(st.steps, 32); assert.equal(st.parts[0].notes.length, 32);
+  Lab.grow(st, 16); assert.equal(st.steps, 48); assert.ok(st.parts.every(p => p.notes.length === 48));
+  assert.equal(Lab.validate(JSON.parse(JSON.stringify(st))).steps, 48);
+  st.parts[0].notes[47] = Lab.scaleNotes(st.parts[0].id)[0]; Lab.validate(st);
+  assert.throws(() => Lab.validate({ ...st, steps: 9999 }));
+  const empty = { bpm: 88, steps: 32, parts: [{ id: 'flute', on: true, notes: Array(32).fill(null) }] }; assert.equal(Lab.validate(empty).steps, 32);
 });
