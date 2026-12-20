@@ -31,7 +31,7 @@
 ```bash
 python3 -m http.server 8000      # 本地预览 http://localhost:8000
 npm install                      # 测试与部署工具
-npm test                         # 14 项单元 / 流程测试
+npm test                         # 16 项单元 / 流程测试
 npm run build:samples            # 重新生成采样库（需要 numpy）
 npm run deploy                   # 部署到 Cloudflare Workers（需 CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID）
 ```

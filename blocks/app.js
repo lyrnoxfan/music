@@ -67,7 +67,7 @@
   };
   window.addEventListener('resize', drawWave);
   document.addEventListener('visibilitychange', () => { if (document.hidden && player?.playing) { player.pause(); playState(); status('页面进入后台，已暂停。'); } });
-  window.addEventListener('keydown', e => { if (e.code === 'Space' && !e.target.matches('button,input')) { e.preventDefault(); if (player) $('play').click(); } });
+  window.addEventListener('keydown', e => { if (e.code === 'Space' && !$('demo-view').hidden && !e.target.matches('button,input')) { e.preventDefault(); if (player) $('play').click(); } });
   window.addEventListener('demo:pause', () => { if (player?.playing) { player.pause(); playState(); } });
   try { const saved = localStorage.getItem('one-song.last'); if (saved) { song = Song.validate(JSON.parse(saved)); mood = song.mood; rhythm = song.rhythm; showSong(); status('上一次的曲子还在。点播放继续听。'); } } catch {}
   choices(); drawWave(); document.documentElement.dataset.ready = 'true';

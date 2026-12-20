@@ -130,6 +130,7 @@
     if (lab) { window.dispatchEvent(new Event('demo:pause')); render(); } else stop();
   });
   document.addEventListener('click', () => closePickers());
+  window.addEventListener('keydown', e => { if (e.code === 'Space' && !$('lab-view').hidden && !e.target.matches('input,textarea,select,button')) { e.preventDefault(); toggle(); } });
   window.addEventListener('lab:stop', stop);
   window.addEventListener('resize', () => { if (!$('lab-view').hidden) redraw(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && player?.playing) stop(); });
