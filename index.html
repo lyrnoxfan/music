@@ -1,21 +1,16 @@
-<!doctype html>
-<html lang="zh-CN">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f5f2e9"><title>音乐积木 · Phrase Press</title>
-<link rel="stylesheet" href="./blocks/style.css">
-<main>
-  <header><b>◩　回声工坊</b><small>网页乐器　/　NO. 01</small></header>
-  <section class="intro"><small>SIDE A　 /　室内乐手记</small>
-    <h1>音乐积木<span>。</span></h1><p>从一段毡琴独奏开始。让拨弦、贝斯和刷鼓依次加入，再把最后一个音留给钢琴。</p>
-  </section>
-  <section aria-labelledby="paletteTitle"><h2 id="paletteTitle"><i>01</i>挑几块声音</h2><div id="palette"></div></section>
-  <section aria-labelledby="sequenceTitle"><div class="heading"><h2 id="sequenceTitle"><i>02</i>编排带</h2><button id="shuffle">⚄ 随机一首</button></div>
-    <div id="sequence"></div><p class="hint">拖动或用箭头换位 · 锁定的段落会保留原来的变奏</p>
-  </section>
-  <section class="deck" aria-label="播放控制"><div><small>TRANSPORT　/　播放台</small><p id="info"></p></div>
-    <div class="actions"><button id="play">▶ 播放</button><button id="vary">换个变奏</button></div>
-    <progress id="progress" value="0" max="1" aria-label="播放进度"></progress><output id="status" aria-live="polite">就绪</output>
-  </section>
-</main>
-<script defer src="./blocks/score.js"></script><script defer src="./blocks/bank.js"></script><script defer src="./blocks/mixer.js"></script><script defer src="./blocks/app.js"></script>
-</html>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17251f"><title>回声工坊 · 作曲室</title><link rel="stylesheet" href="./blocks/style.css"></head>
+<body><main>
+<header><b>◩　回声工坊</b><small>PHRASE PRESS　/　作曲室</small></header>
+<section class="intro"><small>COMPOSITION STUDIO　 ·　 VOL. 02</small><h1>写一首歌<span>。</span></h1><p>选一种底色开局，或从空白段落开始。每一个音，都可以是你写的。</p></section>
+<section class="deck"><div><small>NOW EDITING　 /　当前作品</small><p><input id="title" maxlength="80" aria-label="作品名称"></p></div>
+<div class="actions"><button id="play">▶ 整首播放</button><button id="listen">▶ 听本段</button><button id="stop">停止</button></div>
+<progress id="progress" value="0" max="1" aria-label="播放进度"></progress><output id="status" aria-live="polite">就绪</output></section>
+<section><h2><i>01</i>起稿与编排</h2><div class="toolbar"><label>起稿风格 <select id="style"><option value="room">室内手记 · 毡琴</option><option value="night">午夜切分 · 小调摇摆</option><option value="neon">霓虹疾行 · 四拍舞曲</option></select></label><button id="shuffle">按风格生成整首</button><button id="blank">＋ 空白段落</button><label>速度 <input id="bpm" type="number" min="50" max="180"> BPM</label></div>
+<div id="sequence" aria-label="段落顺序"></div><div class="toolbar"><select id="role" aria-label="生成段落类型"></select><button id="add">＋ 生成段落</button><button id="vary">本段变奏</button><button id="lock">锁定</button><button id="copy">复制本段</button><button id="left">← 前移</button><button id="right">后移 →</button><button id="remove">移除本段</button></div></section>
+<section class="editor"><div class="heading"><h2><i>02</i>音符编辑器</h2><b id="clipname"></b></div>
+<p class="hint">每列是一个十六分音符。点空格写入，再点音头删除；长线表示延音。音名 C4 是中央 C。</p>
+<div class="toolbar"><label>声部 <select id="voice"></select></label><label>音区 <select id="oct"></select></label><label>时值 <select id="length"><option value=".25">十六分音符</option><option value=".5" selected>八分音符</option><option value="1">四分音符</option><option value="2">二分音符</option><option value="4">全音符</option></select></label><label>力度 <select id="gain"><option value=".45">轻</option><option value=".85" selected>中</option><option value="1.2">重</option></select></label></div>
+<div class="toolbar" id="bars" aria-label="选择小节"></div><div class="scroll"><div id="grid"></div></div>
+<div class="toolbar"><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="new">新建空白作品</button><small id="count"></small></div></section>
+<section><h2><i>03</i>保存与导出</h2><p class="hint" id="saved">编辑会自动保存到这个浏览器；留存或分享请导出工程。</p><div class="toolbar"><button id="save">下载工程</button><button id="open">打开工程</button><button id="wav">导出立体声 WAV</button><input type="file" hidden id="file" accept=".json,application/json"></div></section></main>
+<script defer src="./blocks/score.js"></script><script defer src="./blocks/bank.js"></script><script defer src="./blocks/mixer.js"></script><script defer src="./blocks/project.js"></script><script defer src="./blocks/app.js"></script></body></html>
