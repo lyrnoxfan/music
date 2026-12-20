@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f2e9"><title>音乐积木 · Phrase Press</title>
+<link rel="stylesheet" href="./blocks/style.css">
+<main>
+  <header><b>◩　回声工坊</b><small>网页乐器　/　NO. 01</small></header>
+  <section class="intro"><small>PHRASE PRESS　 /　自动编曲台</small>
+    <h1>音乐积木<span>。</span></h1><p>点选段落，排成一行，让它成为你的曲子。</p>
+  </section>
+  <section aria-labelledby="paletteTitle"><h2 id="paletteTitle"><i>01</i>挑几块声音</h2><div id="palette"></div></section>
+  <section aria-labelledby="sequenceTitle"><div class="heading"><h2 id="sequenceTitle"><i>02</i>编排带</h2><button id="shuffle">⚄ 随机一首</button></div>
+    <div id="sequence"></div><p class="hint">拖动或用箭头换位 · 锁定的段落会保留原来的变奏</p>
+  </section>
+  <section class="deck" aria-label="播放控制"><div><small>TRANSPORT　/　播放台</small><p id="info"></p></div>
+    <div class="actions"><button id="play">▶ 播放</button><button id="vary">换个变奏</button></div>
+    <progress id="progress" value="0" max="1" aria-label="播放进度"></progress><output id="status" aria-live="polite">就绪</output>
+  </section>
+</main>
+<script defer src="./blocks/score.js"></script><script defer src="./blocks/app.js"></script>
+</html>
