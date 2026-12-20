@@ -1,0 +1,38 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test tools (not shipped with the site)
+        run: npm install --no-audit --no-fund
+      - name: Run composition, export, scheduler and DOM tests
+        run: npm test
+      - name: Install the sample generator dependency
+        run: pip install numpy==2.4.2
+      - name: Rebuild a sparse sample set and compare it with the committed bank
+        run: |
+          python3 tools/build_samples.py --quick --out /tmp/quick-samples
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          manifest = json.load(open('samples/manifest.json'))
+          committed = {f['id']: f['sha256'] for f in manifest['files']}
+          rebuilt = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/tmp/quick-samples').glob('*.wav')}
+          assert rebuilt, 'no samples were rebuilt'
+          mismatched = [i for i, h in rebuilt.items() if committed.get(i) != h]
+          assert not mismatched, f'sample bank differs from the generator: {mismatched[:5]}'
+          print(f'{len(rebuilt)} rebuilt samples match the committed bank')
+          PY
+      - name: Build the single-file edition
+        run: node tools/offline.cjs dist/echo-blocks.html
