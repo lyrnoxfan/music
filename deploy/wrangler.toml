@@ -1,7 +1,10 @@
-# The worker that already serves music.lyrnox.com keeps its name, so the domain stays attached.
-name = "biggest-html"
+# Static assets behind a tiny entry script, bound to the site's own domain.
+name = "draw-a-song"
+main = "index.js"
 compatibility_date = "2026-10-12"
+routes = [{ pattern = "music.lyrnox.com", custom_domain = true }]
 
 [assets]
 directory = "../dist/site"
-not_found_handling = "auto-trailing-slash"
+not_found_handling = "none"
+html_handling = "none"
