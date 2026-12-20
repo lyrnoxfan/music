@@ -1,33 +1,74 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const Lab = require('../blocks/lab.js'), { JSDOM } = require('jsdom');
+const Lab = require('../blocks/lab.js'), A = require('../blocks/player.js'), { JSDOM } = require('jsdom');
 const root = path.join(__dirname, '..');
 test('每件乐器有独立音高序列，底部留白，音高吸附到五声音阶', () => {
   const state = Lab.initial(); assert.equal(state.parts.length, 2);
-  const other = state.parts[1].notes.join(); state.parts[0].notes[0] = Lab.pitchAt('flute', 10, 170);
+  const other = state.parts[1].notes.join(); state.parts[0].notes[0] = Lab.pitchAt('flute', 10, 180);
   assert.notEqual(state.parts[0].notes[0], 64); assert.equal(state.parts[1].notes.join(), other);
-  assert.equal(Lab.pitchAt('flute', 160, 170), null);
+  assert.equal(Lab.pitchAt('flute', 165, 180), null);
   assert.ok(Lab.scaleNotes('flute').every(n => [0, 2, 4, 7, 9].includes(n % 12)));
-  assert.ok(Lab.add(state)); assert.ok(Lab.add(state)); assert.equal(state.parts.length, 4); assert.equal(Lab.add(state), undefined);
+  while (Lab.add(state));
+  assert.equal(state.parts.length, Lab.MAX); assert.equal(new Set(state.parts.map(p => p.id)).size, Lab.MAX);
   assert.deepEqual(Lab.validate(JSON.parse(JSON.stringify(state))), state);
 });
-test('独立曲线画布、添加乐器、分别编辑与合奏', { timeout: 8000 }, async () => {
+test('随机线可复现、落在音阶内、有音也有留白，相邻两拍不会乱跳', () => {
+  assert.equal(Lab.VOICES.length, 27);
+  for (const v of Lab.VOICES) for (const seed of [1, 2, 3, 19731]) {
+    const line = Lab.randomLine(v.id, seed), allowed = Lab.scaleNotes(v.id), at = line.map(n => n === null ? null : allowed.indexOf(n));
+    assert.deepEqual(line, Lab.randomLine(v.id, seed)); assert.equal(line.length, 16);
+    assert.ok(line.every(n => n === null || allowed.includes(n))); assert.ok(line.some(n => n !== null));
+    for (let i = 1; i < line.length; i++) if (at[i] !== null && at[i - 1] !== null) assert.ok(Math.abs(at[i] - at[i - 1]) <= 4, `${v.id} jumps at ${i}`);
+  }
+  assert.notDeepEqual(Lab.randomLine('flute', 1), Lab.randomLine('flute', 2));
+});
+test('一键随机重画所有线；换乐器时线的形状保持不变', () => {
+  const state = Lab.initial(), before = state.parts.map(p => p.notes.join());
+  Lab.randomize(state, 42); assert.notDeepEqual(state.parts.map(p => p.notes.join()), before); assert.deepEqual(state.parts.map(p => p.notes.join()), Lab.randomize(Lab.initial(), 42).parts.map(p => p.notes.join()));
+  const moved = Lab.remap(state.parts[0].notes, 'flute', 'cello'), a = Lab.scaleNotes('flute'), b = Lab.scaleNotes('cello');
+  moved.forEach((n, i) => {
+    const old = state.parts[0].notes[i];
+    assert.equal(n === null, old === null);
+    if (n !== null) assert.equal(b.indexOf(n), Math.round(a.indexOf(old) / (a.length - 1) * (b.length - 1)));
+  });
+});
+test('所有乐器的音域内采样都存在', () => {
+  const missing = [];
+  for (const v of Lab.VOICES) for (const n of Lab.scaleNotes(v.id)) if (!fs.existsSync(path.join(root, 'samples', A.sampleId(v.id, n) + '.wav'))) missing.push(v.id + n);
+  assert.deepEqual(missing, []);
+});
+test('独立曲线卡片、一键随机、单张重画、换乐器与合奏', { timeout: 8000 }, async () => {
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { url: 'https://lab.test/', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window;
   const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setTargetAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
   w.AudioContext = class { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {} }; } createBufferSource() { return node({ playbackRate: {} }); } };
-  const context = () => ({ setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillText() {} });
-  w.HTMLCanvasElement.prototype.getContext = context; w.HTMLCanvasElement.prototype.setPointerCapture = () => {};
-  Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientWidth', { get() { return 600; } }); Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientHeight', { get() { return 170; } });
-  w.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 170 });
+  w.HTMLCanvasElement.prototype.getContext = () => ({ setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillText() {}, createLinearGradient: () => ({ addColorStop() {} }) });
+  w.HTMLCanvasElement.prototype.setPointerCapture = () => {};
+  Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientWidth', { get() { return 600; } }); Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientHeight', { get() { return 180; } });
+  w.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 180 });
   const bytes = new Uint8Array(4044); w.fetch = async () => ({ ok: true, arrayBuffer: async () => bytes.buffer.slice(0) });
   for (const f of ['samples/manifest.js', 'blocks/themes.js', 'blocks/composer.js', 'blocks/player.js', 'blocks/app.js', 'blocks/lab.js', 'blocks/lab-ui.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), dom.getInternalVMContext());
   const $ = id => w.document.getElementById(id), wait = () => new Promise(r => setTimeout(r, 60));
+  const cards = () => [...w.document.querySelectorAll('.instrument')], lanes = () => [...w.document.querySelectorAll('.pitch-line')], state = () => w.labDiagnostics().parts;
+  const ev = (type, y = 12) => new w.MouseEvent(type, { clientX: 20, clientY: y, bubbles: true });
   try {
-    w.document.querySelector('[data-mode="lab"]').click(); assert.equal($('lab-view').hidden, false); assert.equal($('demo-view').hidden, true);
-    const canvases = () => [...w.document.querySelectorAll('.pitch-line')]; assert.equal(canvases().length, 2); assert.notEqual(canvases()[0].dataset.part, canvases()[1].dataset.part);
-    const before = w.labDiagnostics().parts[1].notes.join(), ev = type => new w.MouseEvent(type, { clientX: 20, clientY: 12, bubbles: true });
-    canvases()[0].dispatchEvent(ev('pointerdown')); canvases()[0].dispatchEvent(ev('pointerup'));
-    assert.equal(w.labDiagnostics().parts[0].notes[0], Lab.scaleNotes('flute').at(-1)); assert.equal(w.labDiagnostics().parts[1].notes.join(), before);
-    $('add-instrument').click(); assert.equal(canvases().length, 3); assert.equal(w.labDiagnostics().parts.length, 3);
+    w.document.querySelector('[data-mode="lab"]').click(); assert.equal($('lab-view').hidden, false); assert.equal(cards().length, 2);
+    assert.equal(cards()[0].querySelectorAll('option').length, 27); assert.equal($('lab-count').textContent, '2 / 6 件在合奏');
+    // Drawing on one card leaves the other alone.
+    const other = state()[1].notes.join();
+    lanes()[0].dispatchEvent(ev('pointerdown')); lanes()[0].dispatchEvent(ev('pointerup'));
+    assert.equal(state()[0].notes[0], Lab.scaleNotes('flute').at(-1)); assert.equal(state()[1].notes.join(), other);
+    assert.match(cards()[0].querySelector('.readout').textContent, /^第 1 拍 · /);
+    // One click redraws every line; the dice on a card redraws only that one.
+    const drawn = state().map(p => p.notes.join()); $('lab-random').click();
+    assert.notDeepEqual(state().map(p => p.notes.join()), drawn); assert.ok(state().every(p => p.notes.some(n => n !== null)));
+    const afterAll = state().map(p => p.notes.join()); cards()[1].querySelector('.reroll').click();
+    assert.notEqual(state()[1].notes.join(), afterAll[1]); assert.equal(state()[0].notes.join(), afterAll[0]);
+    // Changing the instrument keeps the shape.
+    const select = cards()[0].querySelector('select'), rests = state()[0].notes.map(n => n === null).join();
+    select.value = 'violin'; select.onchange({ target: select });
+    assert.equal(state()[0].id, 'violin'); assert.equal(state()[0].notes.map(n => n === null).join(), rests);
+    // Up to six instruments, then the add button closes.
+    while (!$('add-instrument').disabled) $('add-instrument').click();
+    assert.equal(cards().length, 6); assert.match($('add-instrument').textContent, /已加满/);
     $('lab-play').click(); await wait(); assert.equal(w.labDiagnostics().playing, true);
     $('lab-play').click(); await wait(); assert.equal(w.labDiagnostics().playing, false);
     w.document.querySelector('[data-mode="demo"]').click(); assert.equal($('lab-view').hidden, true);

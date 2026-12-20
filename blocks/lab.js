@@ -1,15 +1,33 @@
 const Lab = (() => {
   const A = typeof AudioEngine === 'undefined' ? require('./player.js') : AudioEngine;
-  const STEPS = 16;
+  const STEPS = 16, MAX = 6, SCALE = [0, 2, 4, 7, 9];
+  const PAD = { top: 16, bottom: 50, rest: 26 }; // lane geometry, shared by drawing and hit-testing
+  const FAMILIES = [['lead', '旋律'], ['harmony', '和声'], ['bass', '低音']];
+  const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  const noteName = n => n === null ? '留白' : NAMES[n % 12] + (Math.floor(n / 12) - 1);
+  // Instruments with samples spread over their range; a single sample shifted far is left out.
   const VOICES = [
-    { id: 'flute', name: '长笛', range: [60, 84] },
-    { id: 'felt', name: '钢琴', range: [48, 76] },
-    { id: 'wood', name: '木琴', range: [55, 81] },
-    { id: 'nylon', name: '吉他', range: [45, 72] },
-    { id: 'cello', name: '大提琴', range: [36, 60] },
-    { id: 'strings', name: '弦乐', range: [48, 76] },
-  ];
-  const DEFAULTS = {
+    ['flute', '长笛', 'lead', [60, 84]], ['violin', '小提琴', 'lead'], ['altosax', '中音萨克斯', 'lead'], ['clarinet', '单簧管', 'lead'],
+    ['harmonica', '口琴', 'lead'], ['panflute', '排箫', 'lead'], ['oboe', '双簧管', 'lead'], ['musicbox', '八音盒', 'lead'],
+    ['vibraphone', '颤音琴', 'lead'], ['marimba', '马林巴', 'lead'], ['kalimba', '卡林巴', 'lead'],
+    ['felt', '钢琴', 'harmony', [45, 76]], ['wood', '木琴', 'harmony', [55, 81]], ['glass', '玻璃钟', 'harmony', [60, 84]], ['rhodes', '电钢琴', 'harmony', [48, 76]],
+    ['nylon', '吉他', 'harmony', [45, 72]], ['steel', '钢弦吉他', 'harmony'], ['harp', '竖琴', 'harmony'], ['strings', '弦乐', 'harmony', [48, 76]],
+    ['choir', '人声', 'harmony'], ['churchorgan', '管风琴', 'harmony'], ['pluck', '拨弦', 'harmony', [48, 76]],
+    ['upright', '低音提琴', 'bass', [36, 55]], ['fingbass', '电贝斯', 'bass'], ['synthbass1', '合成贝斯', 'bass'], ['cello', '大提琴', 'bass', [36, 60]], ['tuba', '大号', 'bass'],
+  ].map(([id, name, family, range]) => {
+    const roots = A.patches[id].roots;
+    return { id, name, family, range: range || [Math.max(36, roots[0] - 2), Math.min(86, roots[roots.length - 1] + 2)] };
+  });
+  const voice = id => VOICES.find(v => v.id === id);
+  function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+
+  // C major pentatonic: whatever is drawn stays consonant with everything else.
+  function scaleNotes(id) {
+    const [low, high] = voice(id).range, list = [];
+    for (let n = low; n <= high; n++) if (SCALE.includes(n % 12)) list.push(n);
+    return list;
+  }
+  const HAND = {
     flute: [64, 67, 69, 67, 64, 62, 60, 62, 64, 67, 69, 72, 69, 67, 64, 60],
     felt: [48, 55, 60, 64, 55, 60, 64, 67, 45, 52, 57, 60, 55, 60, 64, 67],
     wood: [67, null, 69, null, 72, null, 69, null, 67, null, 64, null, 62, null, 60, null],
@@ -17,35 +35,64 @@ const Lab = (() => {
     cello: [36, null, 43, null, 48, 43, 36, null, 45, null, 52, null, 43, 36, 43, null],
     strings: [60, 60, 64, 64, 67, 67, 64, 64, 57, 57, 60, 60, 55, 55, 60, 60],
   };
-  const SCALE = [0, 2, 4, 7, 9]; // C major pentatonic: drawing stays consonant.
-  const voice = id => VOICES.find(v => v.id === id);
-  function notes(id) { return DEFAULTS[id].slice(); }
-  function initial() { return { bpm: 88, parts: [{ id: 'flute', on: true, notes: notes('flute') }, { id: 'felt', on: true, notes: notes('felt') }] }; }
-  function add(state) {
-    const next = VOICES.find(v => !state.parts.some(p => p.id === v.id));
-    if (!next || state.parts.length >= 4) return undefined;
-    state.parts.push({ id: next.id, on: true, notes: notes(next.id) });
-    return next.id;
+  function defaultNotes(id) {
+    if (HAND[id]) return HAND[id].slice();
+    const list = scaleNotes(id), at = f => list[Math.round(f * (list.length - 1))], family = voice(id).family;
+    if (family === 'lead') return [.5, .58, .66, .58, .5, .42, .5, .58, .6, .7, .78, .7, .6, .5, .42, .34].map((f, i) => i === 7 ? null : at(f));
+    if (family === 'harmony') return Array.from({ length: STEPS }, (_, i) => at(.3 + [0, .22, .36, .22][i % 4]));
+    return Array.from({ length: STEPS }, (_, i) => i % 2 ? null : at(.45 + [0, .15, .1, .15][(i / 2) % 4]));
   }
-  function scaleNotes(id) {
-    const [low, high] = voice(id).range, list = [];
-    for (let n = low; n <= high; n++) if (SCALE.includes(n % 12)) list.push(n);
-    return list;
+  /* A hand-drawn looking line: a smooth curve through five random heights, with a few rests.
+   * Melody instruments play most beats; harmony and bass instruments leave more space. */
+  function randomLine(id, seed) {
+    const r = rng(seed), list = scaleNotes(id), top = list.length - 1;
+    const anchors = Array.from({ length: 5 }, () => .12 + r() * .76), drift = (r() - .5) * .5, wobble = r() * .1, phase = r() * 6.2832;
+    const gap = voice(id).family === 'lead' ? 0 : voice(id).family === 'harmony' ? 3 : 2;
+    const line = Array.from({ length: STEPS }, (_, i) => {
+      const x = i / (STEPS - 1) * 4, k = Math.min(3, Math.floor(x)), f = x - k, ease = f * f * (3 - 2 * f);
+      const level = anchors[k] + (anchors[k + 1] - anchors[k]) * ease + drift * (i / (STEPS - 1) - .5) + Math.sin(i * .9 + phase) * wobble;
+      const rest = gap ? i % gap === gap - 1 && r() < .65 : r() < .07;
+      return rest ? null : list[Math.round(Math.max(0, Math.min(1, level)) * top)];
+    });
+    if (line.every(n => n === null)) line[0] = list[Math.round(top / 2)];
+    return line;
+  }
+  /* Keep the shape of a line when its instrument changes. */
+  function remap(notes, fromId, toId) {
+    const a = scaleNotes(fromId), b = scaleNotes(toId);
+    return notes.map(n => {
+      if (n === null) return null;
+      let index = a.indexOf(n);
+      if (index < 0) index = a.reduce((best, x, i) => Math.abs(x - n) < Math.abs(a[best] - n) ? i : best, 0);
+      return b[Math.round(index / (a.length - 1) * (b.length - 1))];
+    });
   }
   function pitchAt(id, y, height) {
-    if (y >= height - 25) return null;
-    const list = scaleNotes(id), level = Math.max(0, Math.min(1, 1 - (y - 10) / (height - 40)));
+    if (y >= height - PAD.rest - 4) return null;
+    const list = scaleNotes(id), level = Math.max(0, Math.min(1, 1 - (y - PAD.top) / (height - PAD.bottom)));
     return list[Math.round(level * (list.length - 1))];
   }
+
+  function initial() { return { bpm: 88, parts: [{ id: 'flute', on: true, notes: defaultNotes('flute') }, { id: 'felt', on: true, notes: defaultNotes('felt') }] }; }
+  function add(state) {
+    const next = VOICES.find(v => !state.parts.some(p => p.id === v.id));
+    if (!next || state.parts.length >= MAX) return undefined;
+    state.parts.push({ id: next.id, on: true, notes: defaultNotes(next.id) });
+    return next.id;
+  }
+  function randomize(state, seed) { state.parts.forEach((p, i) => { p.notes = randomLine(p.id, (seed + i * 977) >>> 0); }); return state; }
   function used(state) {
     const ids = new Set();
     for (const p of state.parts) if (p.on) for (const n of p.notes) if (n !== null) ids.add(A.sampleId(p.id, n));
     return [...ids];
   }
   function validate(raw) {
-    if (!raw || !Number.isInteger(raw.bpm) || raw.bpm < 60 || raw.bpm > 130 || !Array.isArray(raw.parts) || !raw.parts.length || raw.parts.length > 4) throw Error('草稿格式不正确');
+    if (!raw || !Number.isInteger(raw.bpm) || raw.bpm < 60 || raw.bpm > 130 || !Array.isArray(raw.parts) || !raw.parts.length || raw.parts.length > MAX) throw Error('草稿格式不正确');
+    const seen = new Set();
     return { bpm: raw.bpm, parts: raw.parts.map(p => {
-      if (!p || !voice(p.id) || typeof p.on !== 'boolean' || !Array.isArray(p.notes) || p.notes.length !== STEPS || p.notes.some(n => n !== null && (!Number.isInteger(n) || n < 24 || n > 96))) throw Error('草稿音符不正确');
+      const v = p && voice(p.id), allowed = v ? scaleNotes(v.id) : [];
+      if (!v || seen.has(v.id) || typeof p.on !== 'boolean' || !Array.isArray(p.notes) || p.notes.length !== STEPS || p.notes.some(n => n !== null && !allowed.includes(n))) throw Error('草稿音符不正确');
+      seen.add(v.id);
       return { id: p.id, on: p.on, notes: p.notes.slice() };
     }) };
   }
@@ -70,12 +117,12 @@ const Lab = (() => {
         const i = next++, at = start + i * step;
         state.parts.forEach((part, index) => {
           const n = part.notes[i]; if (!part.on || n === null) return;
-          const id = A.sampleId(part.id, n); load(id).then(buffer => {
+          load(A.sampleId(part.id, n)).then(buffer => {
             if (!playing || ticket !== epoch || ctx.currentTime > at + .1) return;
-            // The instrument sample is passed directly; pitch is relative to its sampled root.
+            // Pitch comes from the instrument sample nearest to the note.
             const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
             source.buffer = buffer; source.playbackRate.value = 2 ** ((n - A.rootOf(part.id, n)) / 12);
-            gain.gain.value = part.id === 'flute' || part.id === 'strings' ? .28 : .4; pan.pan.value = (index - 1.5) * .16;
+            gain.gain.value = voice(part.id).family === 'lead' ? .32 : .28; pan.pan.value = (index - (state.parts.length - 1) / 2) * .14;
             source.connect(gain); gain.connect(pan); pan.connect(master);
             const item = { source, gain }; active.add(item); source.onended = () => { active.delete(item); source.disconnect(); gain.disconnect(); pan.disconnect(); };
             source.start(Math.max(at, ctx.currentTime)); source.stop(at + step * 1.4);
@@ -98,6 +145,6 @@ const Lab = (() => {
     }
     return { play, stop, ctx, get playing() { return playing; } };
   }
-  return { STEPS, VOICES, DEFAULTS, initial, add, scaleNotes, pitchAt, used, validate, player };
+  return { STEPS, MAX, PAD, FAMILIES, VOICES, noteName, initial, add, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
 })();
 if (typeof module !== 'undefined') module.exports = Lab;
