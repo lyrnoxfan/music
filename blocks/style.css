@@ -40,3 +40,29 @@ footer{display:flex;justify-content:space-between;gap:16px;padding:22px 2px 36px
 @media(max-width:580px){.lab-len{order:5;font-size:11px}}
 .lab-size{width:110px;accent-color:var(--accent2)}.lab-retrig{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer}.lab-retrig input{width:15px;height:15px;accent-color:var(--accent2)}
 @media(max-width:580px){.lab-size{flex:1;width:auto;min-width:80px}.lab-retrig{font-size:11px}}
+
+/* studio polish: two-row control bar, rounded action buttons, softer curve panel */
+.lab-bar{display:block;padding:12px 14px;border-radius:20px}
+.lab-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lab-row + .lab-row{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.lab-play{height:46px;padding:0 22px;border-radius:14px;font-size:15px;display:inline-flex;align-items:center;white-space:nowrap;box-shadow:0 8px 18px #274c3e33}
+.lab-random{height:46px;padding:0 16px;border-radius:14px;display:inline-flex;align-items:center;white-space:nowrap;background:#fff;border:1.5px solid var(--line2);font-weight:600}
+.lab-reset{height:34px;padding:0 12px;border-radius:10px}
+.lab-count{margin-left:auto;font-size:11px;color:var(--faint)}
+.lab-tempo{margin-left:0;flex:1 1 160px}
+.lab-len{flex:1 1 200px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.lab-len .lab-size{flex:1;min-width:80px;width:auto}
+.lab-retrig{margin-left:auto;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff}
+.lab-retrig:has(input:checked){border-color:var(--accent2);color:var(--accent2);font-weight:700}
+.readout{box-shadow:0 4px 12px #1c222010}
+.instrument-head .voice-btn:hover{background:#f2efe4;border-radius:8px}
+.instrument-head .reroll:hover{transform:rotate(-18deg)}
+.instrument-head .reroll{transition:transform .2s}
+.pitch-line{cursor:crosshair}
+@media(max-width:580px){
+  .lab-row{gap:6px}
+  .lab-play,.lab-random{flex:1 1 auto;justify-content:center;padding:0 10px}
+  .lab-count{width:100%;margin-left:0}
+  .lab-tempo,.lab-len{flex:1 1 100%}
+  .lab-retrig{margin-left:0}
+}

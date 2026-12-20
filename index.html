@@ -33,12 +33,17 @@
 <section id="lab-view" hidden aria-label="自己作曲">
   <div class="lab-intro"><span class="eyebrow">COMPOSE YOUR OWN</span><h1>每条线，<br>都是一件乐器。</h1><p>上下拖动改变音高，最下面是留白。选几件乐器各画一条线，再听它们合在一起。</p></div>
   <div class="lab-bar">
-    <button id="lab-play" class="lab-play">▶ 播放合奏</button>
-    <button id="lab-random" class="lab-random">🎲 随机画线</button>
-    <label class="lab-tempo">速度 <input id="lab-tempo" type="range" min="60" max="130" value="88" aria-label="速度"><output id="lab-bpm">88</output></label>
-    <span id="lab-count" class="lab-count"></span>
-    <span class="lab-len">长度 <output id="lab-length">32</output> 格</span><input id="lab-size" class="lab-size" type="range" min="0" max="1000" value="333" aria-label="线路长度"><label class="lab-retrig"><input id="lab-retrigger" type="checkbox"> 同音重弹</label>
-    <button id="lab-reset" class="lab-reset" title="恢复初始的两件乐器">重置</button>
+    <div class="lab-row">
+      <button id="lab-play" class="lab-play">▶ 播放合奏</button>
+      <button id="lab-random" class="lab-random">🎲 随机画线</button>
+      <button id="lab-reset" class="lab-reset" title="恢复初始的两件乐器">重置</button>
+      <span id="lab-count" class="lab-count"></span>
+    </div>
+    <div class="lab-row lab-row-controls">
+      <label class="lab-tempo">速度 <input id="lab-tempo" type="range" min="60" max="130" value="88" aria-label="速度"><output id="lab-bpm">88</output></label>
+      <span class="lab-len">长度 <input id="lab-size" class="lab-size" type="range" min="0" max="1000" value="333" aria-label="线路长度"><output id="lab-length">32</output> 格</span>
+      <label class="lab-retrig"><input id="lab-retrigger" type="checkbox"> 同音重弹</label>
+    </div>
   </div>
   <div id="instruments" class="instruments"></div>
   <button id="add-instrument" class="add-instrument">＋ 加一件乐器</button>

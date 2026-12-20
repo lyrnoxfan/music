@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id), KEY = 'one-song.sketch.v3';
   const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
-  let state = Lab.initial(), player = null, playhead = -1, drawing = null;
+  let state = Lab.initial(), player = null, playhead = -1, drawing = null, hover = null;
   try { const saved = localStorage.getItem(KEY); if (saved) state = Lab.validate(JSON.parse(saved)); } catch {}
   const voice = id => Lab.VOICES.find(v => v.id === id);
   const tone = id => AudioEngine.patches[id].color || '#3156d9';
@@ -30,12 +30,15 @@
       let i1 = i0; while (i1 + 1 < N && part.notes[i1 + 1] !== null) i1++;
       if (i0 === i1) { g.beginPath(); g.arc(X(i0), yAt(i0), 4, 0, 6.2832); g.fillStyle = on ? color : '#cdc7b5'; g.fill(); }
       else {
-        g.beginPath(); g.moveTo(X(i0), yAt(i0));
-        for (let k = i0 + 1; k <= i1; k++) { const xc = (X(k - 1) + X(k)) / 2, yc = (yAt(k - 1) + yAt(k)) / 2; g.quadraticCurveTo(X(k - 1), yAt(k - 1), xc, yc); }
-        g.quadraticCurveTo(X(i1), yAt(i1), X(i1), yAt(i1));
-        g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 3; g.stroke();
+        const curve = () => { g.beginPath(); g.moveTo(X(i0), yAt(i0)); for (let k = i0 + 1; k <= i1; k++) { const xc = (X(k - 1) + X(k)) / 2, yc = (yAt(k - 1) + yAt(k)) / 2; g.quadraticCurveTo(X(k - 1), yAt(k - 1), xc, yc); } g.quadraticCurveTo(X(i1), yAt(i1), X(i1), yAt(i1)); };
+        if (on) { g.save(); g.globalAlpha = .13; g.fillStyle = color; curve(); g.lineTo(X(i1), h - rest); g.lineTo(X(i0), h - rest); g.closePath(); g.fill(); g.restore(); }
+        curve(); g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 3; g.stroke();
       }
       i0 = i1 + 1;
+    }
+    if (hover && hover.part === part && hover.i < N) {
+      const hx = X(hover.i); g.save(); g.globalAlpha = .55; g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(hx, 4); g.lineTo(hx, h - rest); g.stroke(); g.restore();
+      if (part.notes[hover.i] !== null) { g.beginPath(); g.arc(hx, yAt(hover.i), 6, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = on ? color : '#cdc7b5'; g.stroke(); }
     }
     if (playhead >= 0) { const x = X(playhead); g.fillStyle = '#c9502b1c'; g.fillRect(x - 14, 0, 28, h); g.fillStyle = '#c9502b'; g.fillRect(x - 1, 0, 2, h); }
   }
@@ -76,16 +79,17 @@
     const lane = document.createElement('div'), canvas = document.createElement('canvas'), readout = document.createElement('output');
     lane.className = 'lane'; canvas.className = 'pitch-line'; canvas.setAttribute('aria-label', voice(part.id).name + '的音高线，上下拖动改变音高，拖到最底部留白');
     readout.className = 'readout'; readout.textContent = '拖动画线';
-    canvas.addEventListener('pointerdown', e => { drawing = { canvas, last: point(e, part, canvas, readout) }; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointerdown', e => { drawing = { canvas, last: point(e, part, canvas, readout) }; hover = { part, i: drawing.last }; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener('pointermove', e => {
       if (drawing?.canvas !== canvas) return;
       const step = point(e, part, canvas, readout), note = part.notes[step];
       // A fast stroke fills every column it crossed: no skipped holes.
       for (let i = Math.min(drawing.last, step); i <= Math.max(drawing.last, step); i++) part.notes[i] = note;
-      drawing.last = step; drawLane(canvas, part);
+      drawing.last = step; hover = { part, i: step }; drawLane(canvas, part);
     });
-    canvas.addEventListener('pointerup', () => { drawing = null; save(); status(`已修改${voice(part.id).name}的线。播放时可以继续画。`); });
-    canvas.addEventListener('pointercancel', () => { drawing = null; save(); });
+    canvas.addEventListener('pointerleave', () => { if (!drawing) { hover = null; drawLane(canvas, part); } });
+    canvas.addEventListener('pointerup', () => { drawing = null; hover = null; drawLane(canvas, part); save(); status(`已修改${voice(part.id).name}的线。播放时可以继续画。`); });
+    canvas.addEventListener('pointercancel', () => { drawing = null; hover = null; drawLane(canvas, part); save(); });
     lane.append(canvas, readout); el.append(head, lane);
     return el;
   }
