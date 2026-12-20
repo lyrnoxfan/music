@@ -1,33 +1,61 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f4ee"><title>一曲 · 此刻的纯音乐</title><link rel="stylesheet" href="./blocks/style.css"></head>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f5f3ec">
+<title>一曲 · 此刻的纯音乐</title>
+<meta name="description" content="一曲是一个只做纯音乐的网页：选心情、选节奏，一键生成一首曲子；也可以自己拉线，为每件乐器画出音高。">
+<meta property="og:title" content="一曲 · 此刻的纯音乐">
+<meta property="og:description" content="选心情、选节奏，一键生成一首曲子；也可以自己拉线，为每件乐器画出音高。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://music.lyrnox.com/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23274c3e'/%3E%3Ctext x='32' y='45' font-size='38' text-anchor='middle' fill='%23fff'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="./blocks/style.css">
+</head>
 <body><main>
-<header class="top"><a href="#" class="brand" aria-label="一曲首页"><span class="brand-mark">♪</span>一曲</a><nav class="modes" aria-label="使用方式"><button data-mode="demo" aria-pressed="true">听一首 Demo</button><button data-mode="lab" aria-pressed="false">自己作曲 · 实验</button></nav></header>
-<div id="demo-view"><section class="intro"><span class="eyebrow">A LITTLE SONG, JUST FOR NOW</span><h1>下一首歌，<br>还没有人听过。</h1><p>选一个心情，定一个节奏。剩下的，交给旋律。</p></section>
+<header class="top"><a href="#" class="brand" aria-label="一曲首页"><span class="brand-mark">♪</span>一曲</a><nav class="modes" aria-label="使用方式"><button data-mode="demo" aria-pressed="true">听一首</button><button data-mode="lab" aria-pressed="false">自己作曲</button></nav></header>
+
+<div id="demo-view">
+<section class="intro"><span class="eyebrow">A LITTLE SONG, JUST FOR NOW</span><h1>下一首歌，<br>还没有人听过。</h1><p>选一个心情，定一个节奏。剩下的，交给旋律。</p></section>
 <section class="maker" aria-label="生成一首纯音乐">
   <div class="choice"><div class="label"><span>01</span>今天想听什么？</div><div id="moods" class="moods" role="group" aria-label="选择心情"></div></div>
   <div class="choice"><div class="label"><span>02</span>脚步要多快？</div><div id="rhythms" class="rhythms" role="group" aria-label="选择节奏"></div></div>
   <button id="generate" class="generate"><span>✦</span> 生成并播放</button><p class="note">不必懂乐理。不喜欢，就再写一首。</p>
 </section>
 <section id="player" class="player" aria-label="音乐播放器">
-  <div class="player-top"><div id="cover" class="cover" aria-hidden="true"><span>♪</span><i></i><i></i><i></i></div><div class="track"><span class="now">NOW PLAYING</span><h2 id="track-title">等一段旋律发生</h2><p id="track-meta">选好心情，点一下开始</p></div><button id="download" class="download" disabled aria-label="下载当前歌曲">↓ <span>下载</span></button></div>
+  <div class="player-top"><div id="cover" class="cover" aria-hidden="true"><span>♪</span><i></i><i></i><i></i></div><div class="track"><span class="now">NOW PLAYING</span><h2 id="track-title">等一段旋律发生</h2><p id="track-meta">选好心情，点一下开始</p></div><div class="player-actions"><button id="download" class="download" disabled aria-label="下载当前歌曲">↓ <span>下载</span></button><button id="save" class="download ghost" disabled>保存曲谱</button></div></div>
   <canvas id="wave" aria-label="正在播放的声音波形"></canvas>
   <div class="transport"><button id="play" class="play" disabled aria-label="播放">▶</button><div class="timeline"><input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="播放进度"><div class="time"><span id="elapsed">00:00</span><span id="duration">--:--</span></div></div></div>
   <p id="status" class="status" role="status" aria-live="polite">每次生成，都是一首新的曲子。</p>
 </section>
-<footer><span>为散步、发呆，和不想说话的时刻。</span><button id="save" disabled>保存曲谱</button></footer></div>
-<section id="lab-view" hidden aria-label="自己作曲实验">
-  <div class="lab-intro"><span class="eyebrow">A SMALL SKETCH</span><h1>每条线，<br>都是一件乐器。</h1><p>上下拖动改变音高，最下面是留白。选几件乐器各画一条线，再听它们合在一起。</p></div>
+</div>
+
+<section id="lab-view" hidden aria-label="自己作曲">
+  <div class="lab-intro"><span class="eyebrow">COMPOSE YOUR OWN</span><h1>每条线，<br>都是一件乐器。</h1><p>上下拖动改变音高，最下面是留白。选几件乐器各画一条线，再听它们合在一起。</p></div>
   <div class="lab-bar">
     <button id="lab-play" class="lab-play">▶ 播放合奏</button>
     <button id="lab-random" class="lab-random">🎲 随机画线</button>
     <label class="lab-tempo">速度 <input id="lab-tempo" type="range" min="60" max="130" value="88" aria-label="速度"><output id="lab-bpm">88</output></label>
     <span id="lab-count" class="lab-count"></span>
+    <button id="lab-reset" class="lab-reset" title="恢复初始的两件乐器">重置</button>
   </div>
   <div id="instruments" class="instruments"></div>
   <button id="add-instrument" class="add-instrument">＋ 加一件乐器</button>
   <p class="lab-hint">不必担心跑调——音高会轻轻吸附到五声音阶，怎么画都合得来。每个格子是一拍，四小节循环播放。</p>
   <p id="lab-status" class="lab-status" role="status" aria-live="polite">先拖动一条线，或者点「随机画线」。</p>
 </section>
+
+<section class="about" aria-labelledby="about-title">
+  <h2 id="about-title">关于一曲</h2>
+  <p>「一曲」是一个只做纯音乐的网页。所有声音都在你的浏览器里实时合成——不上传、不登录、没有广告。</p>
+  <dl>
+    <div><dt>听一首</dt><dd>选一个心情和脚步，从完整的手写乐句里排出一首新曲：陈述、回答、再现、过门、高潮、尾声。</dd></div>
+    <div><dt>自己作曲</dt><dd>每件乐器一条线。上下拖动画音高，拖到最底部留白；也可以让「随机画线」替你画。</dd></div>
+  </dl>
+  <p class="small">音色采样来自 FluidR3_GM（Frank Wen，MIT 许可）与回声工坊合成器（MIT 许可）。</p>
+</section>
+
+<footer class="site-footer"><span>为散步、发呆，和不想说话的时刻。</span><span><a href="https://github.com/lyrnoxfan/music" target="_blank" rel="noreferrer">GitHub</a> · © 2026 一曲</span></footer>
 </main>
 <script src="./samples/manifest.js"></script><script src="./blocks/themes.js"></script><script src="./blocks/composer.js"></script><script src="./blocks/player.js"></script><script src="./blocks/app.js"></script><script src="./blocks/lab.js"></script><script src="./blocks/lab-ui.js"></script>
 </body></html>

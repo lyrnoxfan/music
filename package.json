@@ -1,8 +1,8 @@
 {
-  "name": "echo-blocks",
+  "name": "yiqu",
   "version": "1.0.0",
   "private": true,
-  "description": "画一首歌：拉一条线，就是一首曲子。选乐器、画线、自动编曲的网页。",
+  "description": "一曲 —— 只在浏览器里运行、只做纯音乐的网页。选心情、选节奏，一键生成；也可以自己拉线，给每件乐器画音高。",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "build:samples": "python3 tools/build_samples.py && python3 tools/build_bank.py",

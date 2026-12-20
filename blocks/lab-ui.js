@@ -97,6 +97,7 @@
   $('lab-play').onclick = toggle;
   $('lab-random').onclick = () => { Lab.randomize(state, random()); save(); render(); status('每件乐器都换了一条新线。点「播放合奏」听听看。'); };
   $('add-instrument').onclick = () => { stop(); const id = Lab.add(state); if (id) { save(); render(); status(`已加入${voice(id).name}。同一种乐器可以加多件，一起叠加更厚。`); } };
+  $('lab-reset').onclick = () => { stop(); state = Lab.initial(); save(); render(); status('已恢复初始的两件乐器。'); };
   $('lab-tempo').oninput = e => { state.bpm = +e.target.value; $('lab-bpm').textContent = state.bpm; save(); };
   document.querySelectorAll('[data-mode]').forEach(tab => tab.onclick = () => {
     const lab = tab.dataset.mode === 'lab'; $('demo-view').hidden = lab; $('lab-view').hidden = !lab;
