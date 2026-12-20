@@ -12,8 +12,9 @@
   function drawLane(canvas, part) {
     const ratio = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, { top, bottom, rest } = Lab.PAD;
     if (canvas.width !== Math.round(w * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
-    const g = canvas.getContext('2d'), list = Lab.scaleNotes(part.id), color = tone(part.id), on = part.on;
-    const X = i => (i + .5) / Lab.STEPS * w, Y = n => n === null ? h - rest / 2 - 2 : top + (1 - list.indexOf(n) / (list.length - 1)) * (h - bottom);
+    const g = canvas.getContext('2d'), list = Lab.scaleNotes(part.id), color = tone(part.id), on = part.on, single = list.length === 1;
+    const midY = top + (h - bottom) * .45;
+    const X = i => (i + .5) / Lab.STEPS * w, Y = n => n === null ? h - rest / 2 - 2 : single ? midY : top + (1 - list.indexOf(n) / (list.length - 1)) * (h - bottom);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.fillStyle = '#fbf9f0'; g.fillRect(0, 0, w, h);
     g.lineWidth = 1;
@@ -22,7 +23,7 @@
     g.fillStyle = '#f3eedd'; g.fillRect(0, h - rest, w, rest);
     g.font = '10px system-ui'; g.textBaseline = 'middle'; g.textAlign = 'center';
     for (let i = 0; i < Lab.STEPS; i++) { g.fillStyle = i % 4 ? '#aaa28c' : '#77705f'; g.fillText(String(i + 1), X(i), h - rest / 2); }
-    g.textAlign = 'left'; g.fillStyle = '#b2a992'; g.fillText('高', 8, top - 4); g.fillText('留白', 8, h - rest - 9);
+    g.textAlign = 'left'; g.fillStyle = '#b2a992'; g.fillText(single ? '敲' : '高', 8, top - 4); g.fillText('留白', 8, h - rest - 9);
     g.beginPath(); part.notes.forEach((n, i) => i ? g.lineTo(X(i), Y(n)) : g.moveTo(X(i), Y(n)));
     g.lineJoin = g.lineCap = 'round';
     g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 3; g.stroke();
@@ -48,7 +49,7 @@
     const swatch = document.createElement('i'); swatch.className = 'swatch';
     const nth = Lab.ordinal(state, part), total = state.parts.filter(p => p.id === part.id).length;
     const nameButton = button('', `更换乐器，当前 ${voice(part.id).name}`, e => { e.stopPropagation(); closePickers(); picker.classList.toggle('open'); }, 'voice-btn');
-    nameButton.innerHTML = `<strong>${voice(part.id).name}</strong><span>${total > 1 ? ' · 第 ' + nth + ' 件' : voice(part.id).family === 'lead' ? '旋律' : voice(part.id).family === 'harmony' ? '和声' : '低音'}</span>`;
+    nameButton.innerHTML = `<strong>${voice(part.id).name}</strong><span>${total > 1 ? ' · 第 ' + nth + ' 件' : Object.fromEntries(Lab.FAMILIES)[voice(part.id).family]}</span>`;
     const picker = document.createElement('div'); picker.className = 'picker';
     for (const [family, label] of Lab.FAMILIES) {
       const group = document.createElement('div'); group.className = 'picker-group';

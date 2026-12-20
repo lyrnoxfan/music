@@ -2,11 +2,12 @@ const Lab = (() => {
   const A = typeof AudioEngine === 'undefined' ? require('./player.js') : AudioEngine;
   const STEPS = 16, HARD_LIMIT = 128, SCALE = [0, 2, 4, 7, 9];
   const PAD = { top: 16, bottom: 50, rest: 26 }; // lane geometry, shared by drawing and hit-testing
-  const FAMILIES = [['lead', '旋律'], ['harmony', '和声'], ['bass', '低音']];
+  const FAMILIES = [['lead', '旋律'], ['harmony', '和声'], ['bass', '低音'], ['drum', '打击']];
   const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const noteName = n => n === null ? '留白' : NAMES[n % 12] + (Math.floor(n / 12) - 1);
-  // Instruments with samples spread over their range; a single sample shifted far is left out.
-  const VOICES = [
+  // All 81 instruments in the sample bank: the first 27 keep hand-picked ranges; the rest
+  // get a range around their sampled roots (single-sample instruments stay near that root).
+  const CURATED = [
     ['flute', '长笛', 'lead', [60, 84]], ['violin', '小提琴', 'lead'], ['altosax', '中音萨克斯', 'lead'], ['clarinet', '单簧管', 'lead'],
     ['harmonica', '口琴', 'lead'], ['panflute', '排箫', 'lead'], ['oboe', '双簧管', 'lead'], ['musicbox', '八音盒', 'lead'],
     ['vibraphone', '颤音琴', 'lead'], ['marimba', '马林巴', 'lead'], ['kalimba', '卡林巴', 'lead'],
@@ -14,16 +15,28 @@ const Lab = (() => {
     ['nylon', '吉他', 'harmony', [45, 72]], ['steel', '钢弦吉他', 'harmony'], ['harp', '竖琴', 'harmony'], ['strings', '弦乐', 'harmony', [48, 76]],
     ['choir', '人声', 'harmony'], ['churchorgan', '管风琴', 'harmony'], ['pluck', '拨弦', 'harmony', [48, 76]],
     ['upright', '低音提琴', 'bass', [36, 55]], ['fingbass', '电贝斯', 'bass'], ['synthbass1', '合成贝斯', 'bass'], ['cello', '大提琴', 'bass', [36, 60]], ['tuba', '大号', 'bass'],
-  ].map(([id, name, family, range]) => {
+  ];
+  const VOICES = CURATED.map(([id, name, family, range]) => {
     const roots = A.patches[id].roots;
     return { id, name, family, range: range || [Math.max(36, roots[0] - 2), Math.min(86, roots[roots.length - 1] + 2)] };
   });
+  {
+    const seen = new Set(VOICES.map(v => v.id));
+    for (const family of ['lead', 'harmony', 'bass', 'drum']) for (const p of Object.values(A.patches)) {
+      if (p.role !== family || seen.has(p.id)) continue;
+      seen.add(p.id);
+      const roots = p.roots;
+      VOICES.push({ id: p.id, name: p.name, family, range: family === 'drum' ? [roots[0], roots[0]] : [Math.max(24, roots[0] - 7), Math.min(98, roots[roots.length - 1] + 7)] });
+    }
+  }
   const voice = id => VOICES.find(v => v.id === id);
   function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 
   // C major pentatonic: whatever is drawn stays consonant with everything else.
   function scaleNotes(id) {
-    const [low, high] = voice(id).range, list = [];
+    const v = voice(id);
+    if (v.family === 'drum') return [v.range[0]]; // drums have one fixed sound, no pitch to draw
+    const [low, high] = v.range, list = [];
     for (let n = low; n <= high; n++) if (SCALE.includes(n % 12)) list.push(n);
     return list;
   }
@@ -38,6 +51,7 @@ const Lab = (() => {
   function defaultNotes(id) {
     if (HAND[id]) return HAND[id].slice();
     const list = scaleNotes(id), at = f => list[Math.round(f * (list.length - 1))], family = voice(id).family;
+    if (family === 'drum') return Array.from({ length: STEPS }, (_, i) => i % 4 === 0 ? list[0] : null);
     if (family === 'lead') return [.5, .58, .66, .58, .5, .42, .5, .58, .6, .7, .78, .7, .6, .5, .42, .34].map((f, i) => i === 7 ? null : at(f));
     if (family === 'harmony') return Array.from({ length: STEPS }, (_, i) => at(.3 + [0, .22, .36, .22][i % 4]));
     return Array.from({ length: STEPS }, (_, i) => i % 2 ? null : at(.45 + [0, .15, .1, .15][(i / 2) % 4]));
@@ -64,6 +78,7 @@ const Lab = (() => {
       if (n === null) return null;
       let index = a.indexOf(n);
       if (index < 0) index = a.reduce((best, x, i) => Math.abs(x - n) < Math.abs(a[best] - n) ? i : best, 0);
+      if (a.length === 1) return b[Math.round((b.length - 1) / 2)]; // drum line -> middle of the new range
       return b[Math.round(index / (a.length - 1) * (b.length - 1))];
     });
   }
@@ -125,16 +140,27 @@ const Lab = (() => {
         const i = next++, at = start + i * step;
         state.parts.forEach((part, index) => {
           const n = part.notes[i]; if (!part.on || n === null) return;
+          // A run of the same note is held as ONE sound: only its first step starts a note.
+          if (i > 0 && part.notes[i - 1] === n) return;
+          let run = 1; while (i + run < STEPS && part.notes[i + run] === n) run++;
           load(A.sampleId(part.id, n)).then(buffer => {
             if (!playing || ticket !== epoch || ctx.currentTime > at + .1) return;
             // Pitch comes from the instrument sample nearest to the note.
             const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
-            source.buffer = buffer; source.playbackRate.value = 2 ** ((n - A.rootOf(part.id, n)) / 12);
-            // Many instruments share the stage: spread them across five stereo spots, looping.
-gain.gain.value = voice(part.id).family === 'lead' ? .32 : .28; pan.pan.value = (index % 5 - 2) * .14;
+            const rate = 2 ** ((n - A.rootOf(part.id, n)) / 12);
+            source.buffer = buffer; source.playbackRate.value = rate;
+            const vol = voice(part.id).family === 'lead' ? .32 : .28;
+            const natural = buffer.duration ? buffer.duration / rate : 1e9;
+            const hold = Math.max(.05, Math.min(run * step, natural - .02)), t0 = Math.max(at, ctx.currentTime);
+            // Short attack and release: notes join each other instead of clicking.
+            gain.gain.setValueAtTime(0, t0);
+            gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(.02, hold * .3));
+            gain.gain.setValueAtTime(vol, t0 + Math.max(hold - .07, .022));
+            gain.gain.linearRampToValueAtTime(0, t0 + hold + .05);
+            pan.pan.value = (index % 5 - 2) * .14;
             source.connect(gain); gain.connect(pan); pan.connect(master);
             const item = { source, gain }; active.add(item); source.onended = () => { active.delete(item); source.disconnect(); gain.disconnect(); pan.disconnect(); };
-            source.start(Math.max(at, ctx.currentTime)); source.stop(at + step * 1.4);
+            source.start(t0); source.stop(t0 + hold + .07);
           }).catch(() => {});
         });
         setTimeout(() => { if (playing && ticket === epoch) onStep(i); }, Math.max(0, (at - ctx.currentTime) * 1000));

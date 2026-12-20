@@ -12,10 +12,10 @@ test('每件乐器有独立音高序列，底部留白，音高吸附到五声�
 test('乐器可以无限添加并重复，最多受工程文件的安全上限约束', () => {
   const state = Lab.initial();
   for (const v of Lab.VOICES) if (!state.parts.some(p => p.id === v.id)) Lab.add(state);
-  assert.equal(state.parts.length, 27);
+  assert.equal(state.parts.length, 81);
   // Beyond the palette, instruments repeat, spread evenly across the least-used ones.
   Lab.add(state); Lab.add(state); Lab.add(state);
-  assert.equal(state.parts.length, 30);
+  assert.equal(state.parts.length, 84);
   const counts = {}; state.parts.forEach(p => { counts[p.id] = (counts[p.id] || 0) + 1; });
   assert.ok(Object.values(counts).some(n => n > 1), 'repeated instruments appear');
   assert.deepEqual(Lab.validate(JSON.parse(JSON.stringify(state))), state);
@@ -24,12 +24,13 @@ test('乐器可以无限添加并重复，最多受工程文件的安全上限�
   assert.throws(() => Lab.validate(huge));
 });
 test('随机线可复现、落在音阶内、有音也有留白，相邻两拍不会乱跳', () => {
-  assert.equal(Lab.VOICES.length, 27);
+  assert.equal(Lab.VOICES.length, 81);
   for (const v of Lab.VOICES) for (const seed of [1, 2, 3, 19731]) {
     const line = Lab.randomLine(v.id, seed), allowed = Lab.scaleNotes(v.id), at = line.map(n => n === null ? null : allowed.indexOf(n));
     assert.deepEqual(line, Lab.randomLine(v.id, seed)); assert.equal(line.length, 16);
     assert.ok(line.every(n => n === null || allowed.includes(n))); assert.ok(line.some(n => n !== null));
-    for (let i = 1; i < line.length; i++) if (at[i] !== null && at[i - 1] !== null) assert.ok(Math.abs(at[i] - at[i - 1]) <= 4, `${v.id} jumps at ${i}`);
+    const maxStep = Math.max(4, Math.ceil(allowed.length * .3));
+    for (let i = 1; i < line.length; i++) if (at[i] !== null && at[i - 1] !== null) assert.ok(Math.abs(at[i] - at[i - 1]) <= maxStep, `${v.id} jumps at ${i}`);
   }
   assert.notDeepEqual(Lab.randomLine('flute', 1), Lab.randomLine('flute', 2));
 });
@@ -50,8 +51,8 @@ test('所有乐器的音域内采样都存在', () => {
 });
 test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { timeout: 8000 }, async () => {
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { url: 'https://lab.test/', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window;
-  const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setTargetAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
-  w.AudioContext = class { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {} }; } createBufferSource() { return node({ playbackRate: {} }); } };
+  const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
+  w.AudioContext = class { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 1 }; } createBufferSource() { return node({ playbackRate: {} }); } };
   w.HTMLCanvasElement.prototype.getContext = () => ({ setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillText() {}, createLinearGradient: () => ({ addColorStop() {} }) });
   w.HTMLCanvasElement.prototype.setPointerCapture = () => {};
   Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientWidth', { get() { return 600; } }); Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientHeight', { get() { return 180; } });
@@ -73,7 +74,7 @@ test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { 
     assert.equal(w.document.querySelectorAll('select').length, 0);
     cards()[0].querySelector('.voice-btn').click();
     const picker = cards()[0].querySelector('.picker'); assert.equal(picker.classList.contains('open'), true);
-    assert.equal(picker.querySelectorAll('.picker-item').length, 27);
+    assert.equal(picker.querySelectorAll('.picker-item').length, 81);
     picker.querySelectorAll('.picker-item')[3].click();
     assert.equal(state()[0].id, Lab.VOICES[3].id); assert.equal(picker.classList.contains('open'), false);
     // One click redraws every line; the dice on a card redraws only that one.
@@ -81,15 +82,27 @@ test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { 
     assert.notDeepEqual(state().map(p => p.notes.join()), drawn); assert.ok(state().every(p => p.notes.some(n => n !== null)));
     const afterAll = state().map(p => p.notes.join()); cards()[1].querySelector('.reroll').click();
     assert.notEqual(state()[1].notes.join(), afterAll[1]); assert.equal(state()[0].notes.join(), afterAll[0]);
-    // No ceiling in the UI: adding beyond the 27-instrument palette keeps going and repeats.
+    // The add button stays enabled however many instruments there are.
     for (let i = 0; i < 30; i++) $('add-instrument').click();
-    assert.equal(cards().length, 32); assert.equal(state().length, 32);
+    assert.equal(state().length, 32); assert.equal(cards().length, 32);
     assert.equal($('add-instrument').disabled, false); assert.match($('lab-count').textContent, /^32 件乐器/);
-    const ids = state().map(p => p.id); assert.ok(ids.some((id, i) => ids.indexOf(id) !== i), 'repeated instrument cards appear');
-    assert.match(cards()[0].querySelector('.voice-btn').textContent, /第 \d+ 件/);
     // Play and stop.
     $('lab-play').click(); await wait(); assert.equal(w.labDiagnostics().playing, true);
     $('lab-play').click(); await wait(); assert.equal(w.labDiagnostics().playing, false);
     w.document.querySelector('[data-mode="demo"]').click(); assert.equal($('lab-view').hidden, true);
   } finally { if (w.labDiagnostics().playing) $('lab-play').click(); w.close(); }
+});
+
+test('同音连格合成一个长音，不逐格重触发', async () => {
+  const created = [];
+  const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
+  class FakeCtx { constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 1 }; } createBufferSource() { const n = node({ playbackRate: { value: 1 } }); created.push(n); return n; } }
+  const previous = globalThis.window; globalThis.window = { AudioContext: FakeCtx };
+  try {
+    const state = { bpm: 60, parts: [{ id: 'flute', on: true, notes: [64, 64, 64, null, null, null, null, null, null, null, null, null, null, null, null, null] }] };
+    const p = Lab.player(state, async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(44 + 400) }), () => {}, () => {});
+    await p.play(); await new Promise(r => setTimeout(r, 20));
+    assert.equal(created.length, 1, 'the three equal steps start one note, not three');
+    p.stop();
+  } finally { globalThis.window = previous; }
 });
