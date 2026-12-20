@@ -83,7 +83,8 @@ const Lab = (() => {
         });
         setTimeout(() => { if (playing && ticket === epoch) onStep(i); }, Math.max(0, (at - ctx.currentTime) * 1000));
       }
-      if (ctx.currentTime >= start + STEPS * step + .3) stop();
+      // The sketch loops, so a line can be redrawn while it is sounding.
+      if (next >= STEPS) { start += STEPS * step; next = 0; }
     }
     async function play() {
       await ctx.resume(); await Promise.all(used(state).map(load));

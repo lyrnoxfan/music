@@ -58,7 +58,7 @@
     window.dispatchEvent(new Event('demo:pause')); stop();
     try {
       status('正在准备音色…'); player = Lab.player(state, id => fetch('samples/' + id + '.wav'), step => { playhead = step; document.querySelectorAll('.pitch-line').forEach(c => drawLane(c, state.parts.find(p => p.id === c.dataset.part))); }, () => { player = null; playState(); });
-      await player.play(); playState(); status('正在合奏。现在拖动任何一条线，都能立刻改变下一段声音。');
+      await player.play(); playState(); status('正在循环合奏。拖动任何一条线，下一遍就会用上新的音高。');
     } catch (e) { stop(); status(e.message || '声音没有启动，请再试一次。'); }
   }
   $('lab-play').onclick = toggle;
