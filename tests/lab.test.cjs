@@ -7,9 +7,21 @@ test('每件乐器有独立音高序列，底部留白，音高吸附到五声�
   assert.notEqual(state.parts[0].notes[0], 64); assert.equal(state.parts[1].notes.join(), other);
   assert.equal(Lab.pitchAt('flute', 165, 180), null);
   assert.ok(Lab.scaleNotes('flute').every(n => [0, 2, 4, 7, 9].includes(n % 12)));
-  while (Lab.add(state));
-  assert.equal(state.parts.length, Lab.MAX); assert.equal(new Set(state.parts.map(p => p.id)).size, Lab.MAX);
   assert.deepEqual(Lab.validate(JSON.parse(JSON.stringify(state))), state);
+});
+test('乐器可以无限添加并重复，最多受工程文件的安全上限约束', () => {
+  const state = Lab.initial();
+  for (const v of Lab.VOICES) if (!state.parts.some(p => p.id === v.id)) Lab.add(state);
+  assert.equal(state.parts.length, 27);
+  // Beyond the palette, instruments repeat, spread evenly across the least-used ones.
+  Lab.add(state); Lab.add(state); Lab.add(state);
+  assert.equal(state.parts.length, 30);
+  const counts = {}; state.parts.forEach(p => { counts[p.id] = (counts[p.id] || 0) + 1; });
+  assert.ok(Object.values(counts).some(n => n > 1), 'repeated instruments appear');
+  assert.deepEqual(Lab.validate(JSON.parse(JSON.stringify(state))), state);
+  // The only ceiling is a safety limit far above any usable arrangement.
+  const huge = JSON.parse(JSON.stringify(state)); huge.parts = Array.from({ length: 129 }, (_, i) => ({ id: 'flute', on: true, notes: Lab.defaultNotes('flute') }));
+  assert.throws(() => Lab.validate(huge));
 });
 test('随机线可复现、落在音阶内、有音也有留白，相邻两拍不会乱跳', () => {
   assert.equal(Lab.VOICES.length, 27);
@@ -36,7 +48,7 @@ test('所有乐器的音域内采样都存在', () => {
   for (const v of Lab.VOICES) for (const n of Lab.scaleNotes(v.id)) if (!fs.existsSync(path.join(root, 'samples', A.sampleId(v.id, n) + '.wav'))) missing.push(v.id + n);
   assert.deepEqual(missing, []);
 });
-test('独立曲线卡片、一键随机、单张重画、换乐器与合奏', { timeout: 8000 }, async () => {
+test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { timeout: 8000 }, async () => {
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { url: 'https://lab.test/', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window;
   const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setTargetAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
   w.AudioContext = class { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {} }; } createBufferSource() { return node({ playbackRate: {} }); } };
@@ -51,24 +63,31 @@ test('独立曲线卡片、一键随机、单张重画、换乐器与合奏', { 
   const ev = (type, y = 12) => new w.MouseEvent(type, { clientX: 20, clientY: y, bubbles: true });
   try {
     w.document.querySelector('[data-mode="lab"]').click(); assert.equal($('lab-view').hidden, false); assert.equal(cards().length, 2);
-    assert.equal(cards()[0].querySelectorAll('option').length, 27); assert.equal($('lab-count').textContent, '2 / 6 件在合奏');
+    assert.equal($('lab-count').textContent, '2 件乐器 · 2 件在合奏');
     // Drawing on one card leaves the other alone.
     const other = state()[1].notes.join();
     lanes()[0].dispatchEvent(ev('pointerdown')); lanes()[0].dispatchEvent(ev('pointerup'));
     assert.equal(state()[0].notes[0], Lab.scaleNotes('flute').at(-1)); assert.equal(state()[1].notes.join(), other);
     assert.match(cards()[0].querySelector('.readout').textContent, /^第 1 拍 · /);
+    // The inline picker offers every instrument and switches the part without a <select>.
+    assert.equal(w.document.querySelectorAll('select').length, 0);
+    cards()[0].querySelector('.voice-btn').click();
+    const picker = cards()[0].querySelector('.picker'); assert.equal(picker.classList.contains('open'), true);
+    assert.equal(picker.querySelectorAll('.picker-item').length, 27);
+    picker.querySelectorAll('.picker-item')[3].click();
+    assert.equal(state()[0].id, Lab.VOICES[3].id); assert.equal(picker.classList.contains('open'), false);
     // One click redraws every line; the dice on a card redraws only that one.
     const drawn = state().map(p => p.notes.join()); $('lab-random').click();
     assert.notDeepEqual(state().map(p => p.notes.join()), drawn); assert.ok(state().every(p => p.notes.some(n => n !== null)));
     const afterAll = state().map(p => p.notes.join()); cards()[1].querySelector('.reroll').click();
     assert.notEqual(state()[1].notes.join(), afterAll[1]); assert.equal(state()[0].notes.join(), afterAll[0]);
-    // Changing the instrument keeps the shape.
-    const select = cards()[0].querySelector('select'), rests = state()[0].notes.map(n => n === null).join();
-    select.value = 'violin'; select.onchange({ target: select });
-    assert.equal(state()[0].id, 'violin'); assert.equal(state()[0].notes.map(n => n === null).join(), rests);
-    // Up to six instruments, then the add button closes.
-    while (!$('add-instrument').disabled) $('add-instrument').click();
-    assert.equal(cards().length, 6); assert.match($('add-instrument').textContent, /已加满/);
+    // No ceiling in the UI: adding beyond the 27-instrument palette keeps going and repeats.
+    for (let i = 0; i < 30; i++) $('add-instrument').click();
+    assert.equal(cards().length, 32); assert.equal(state().length, 32);
+    assert.equal($('add-instrument').disabled, false); assert.match($('lab-count').textContent, /^32 件乐器/);
+    const ids = state().map(p => p.id); assert.ok(ids.some((id, i) => ids.indexOf(id) !== i), 'repeated instrument cards appear');
+    assert.match(cards()[0].querySelector('.voice-btn').textContent, /第 \d+ 件/);
+    // Play and stop.
     $('lab-play').click(); await wait(); assert.equal(w.labDiagnostics().playing, true);
     $('lab-play').click(); await wait(); assert.equal(w.labDiagnostics().playing, false);
     w.document.querySelector('[data-mode="demo"]').click(); assert.equal($('lab-view').hidden, true);

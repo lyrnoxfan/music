@@ -1,6 +1,6 @@
 const Lab = (() => {
   const A = typeof AudioEngine === 'undefined' ? require('./player.js') : AudioEngine;
-  const STEPS = 16, MAX = 6, SCALE = [0, 2, 4, 7, 9];
+  const STEPS = 16, HARD_LIMIT = 128, SCALE = [0, 2, 4, 7, 9];
   const PAD = { top: 16, bottom: 50, rest: 26 }; // lane geometry, shared by drawing and hit-testing
   const FAMILIES = [['lead', '旋律'], ['harmony', '和声'], ['bass', '低音']];
   const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -74,11 +74,21 @@ const Lab = (() => {
   }
 
   function initial() { return { bpm: 88, parts: [{ id: 'flute', on: true, notes: defaultNotes('flute') }, { id: 'felt', on: true, notes: defaultNotes('felt') }] }; }
+  // No practical ceiling on the user side: instruments can be added freely and can repeat.
+  // The next instrument is the one used the fewest times, so repeated additions spread evenly.
   function add(state) {
-    const next = VOICES.find(v => !state.parts.some(p => p.id === v.id));
-    if (!next || state.parts.length >= MAX) return undefined;
-    state.parts.push({ id: next.id, on: true, notes: defaultNotes(next.id) });
-    return next.id;
+    if (state.parts.length >= HARD_LIMIT) return undefined;
+    const counts = new Map(VOICES.map(v => [v.id, 0]));
+    for (const part of state.parts) counts.set(part.id, counts.get(part.id) + 1);
+    const id = [...counts].sort((a, b) => a[1] - b[1])[0][0];
+    state.parts.push({ id, on: true, notes: defaultNotes(id) });
+    return id;
+  }
+  /* 1-based number of a part among the parts sharing its instrument, for card labels. */
+  function ordinal(state, part) {
+    const same = state.parts.filter(p => p.id === part.id);
+    if (same.length < 2) return 1;
+    return same.indexOf(part) + 1;
   }
   function randomize(state, seed) { state.parts.forEach((p, i) => { p.notes = randomLine(p.id, (seed + i * 977) >>> 0); }); return state; }
   function used(state) {
@@ -87,12 +97,10 @@ const Lab = (() => {
     return [...ids];
   }
   function validate(raw) {
-    if (!raw || !Number.isInteger(raw.bpm) || raw.bpm < 60 || raw.bpm > 130 || !Array.isArray(raw.parts) || !raw.parts.length || raw.parts.length > MAX) throw Error('草稿格式不正确');
-    const seen = new Set();
+    if (!raw || !Number.isInteger(raw.bpm) || raw.bpm < 60 || raw.bpm > 130 || !Array.isArray(raw.parts) || !raw.parts.length || raw.parts.length > HARD_LIMIT) throw Error('草稿格式不正确');
     return { bpm: raw.bpm, parts: raw.parts.map(p => {
       const v = p && voice(p.id), allowed = v ? scaleNotes(v.id) : [];
-      if (!v || seen.has(v.id) || typeof p.on !== 'boolean' || !Array.isArray(p.notes) || p.notes.length !== STEPS || p.notes.some(n => n !== null && !allowed.includes(n))) throw Error('草稿音符不正确');
-      seen.add(v.id);
+      if (!v || typeof p.on !== 'boolean' || !Array.isArray(p.notes) || p.notes.length !== STEPS || p.notes.some(n => n !== null && !allowed.includes(n))) throw Error('草稿音符不正确');
       return { id: p.id, on: p.on, notes: p.notes.slice() };
     }) };
   }
@@ -122,7 +130,8 @@ const Lab = (() => {
             // Pitch comes from the instrument sample nearest to the note.
             const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
             source.buffer = buffer; source.playbackRate.value = 2 ** ((n - A.rootOf(part.id, n)) / 12);
-            gain.gain.value = voice(part.id).family === 'lead' ? .32 : .28; pan.pan.value = (index - (state.parts.length - 1) / 2) * .14;
+            // Many instruments share the stage: spread them across five stereo spots, looping.
+gain.gain.value = voice(part.id).family === 'lead' ? .32 : .28; pan.pan.value = (index % 5 - 2) * .14;
             source.connect(gain); gain.connect(pan); pan.connect(master);
             const item = { source, gain }; active.add(item); source.onended = () => { active.delete(item); source.disconnect(); gain.disconnect(); pan.disconnect(); };
             source.start(Math.max(at, ctx.currentTime)); source.stop(at + step * 1.4);
@@ -145,6 +154,6 @@ const Lab = (() => {
     }
     return { play, stop, ctx, get playing() { return playing; } };
   }
-  return { STEPS, MAX, PAD, FAMILIES, VOICES, noteName, initial, add, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
+  return { STEPS, HARD_LIMIT, PAD, FAMILIES, VOICES, noteName, initial, add, ordinal, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
 })();
 if (typeof module !== 'undefined') module.exports = Lab;
