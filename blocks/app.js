@@ -22,7 +22,7 @@
     document.title = song.title + ' · 一曲';
     $('track-title').textContent = song.title; $('track-meta').textContent = `${Song.instrumentNames(song).map(patch).join(' · ')} · ${song.bpm} BPM`;
     $('duration').textContent = time(Song.duration(song)); $('play').disabled = false; $('seek').disabled = false; $('download').disabled = false; $('save').disabled = false;
-    $('cover').style.setProperty('--accent', moodOf().color); $('generate').innerHTML = '<span>✦</span> 再作一首';
+    $('cover').style.background = `linear-gradient(135deg, ${moodOf().color}, ${moodOf().color}bb)`; $('generate').innerHTML = '<span>✦</span> 再作一首';
   }
   function playState() {
     const playing = !!(player && player.playing); $('play').textContent = playing ? 'Ⅱ' : '▶'; $('play').setAttribute('aria-label', playing ? '暂停' : '播放'); $('player').classList.toggle('playing', playing);
@@ -38,7 +38,7 @@
     if (c.width !== Math.round(w * ratio)) { c.width = Math.round(w * ratio); c.height = Math.round(h * ratio); }
     const g = c.getContext('2d'); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, w, h);
     const data = new Uint8Array(128); data.fill(128); if (player) player.analyser.getByteTimeDomainData(data);
-    g.beginPath(); g.strokeStyle = '#a8b9e0'; g.lineWidth = 1.5;
+    g.beginPath(); g.strokeStyle = '#9c9582'; g.lineWidth = 1.5;
     data.forEach((v, i) => { const x = i / 127 * w, y = v / 255 * h; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
   }
   async function generate() {

@@ -5,8 +5,7 @@
   let state = Lab.initial(), player = null, playhead = -1, drawing = null;
   try { const saved = localStorage.getItem(KEY); if (saved) state = Lab.validate(JSON.parse(saved)); } catch {}
   const voice = id => Lab.VOICES.find(v => v.id === id);
-  const tint = hex => { const n = parseInt(hex.slice(1), 16); return `rgb(${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.round(c + (255 - c) * .18)).join(',')})`; };
-  const tone = id => tint(AudioEngine.patches[id].color);
+  const tone = id => AudioEngine.patches[id].color || '#3156d9';
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
   const status = text => { $('lab-status').textContent = text; };
 
@@ -16,24 +15,23 @@
     const g = canvas.getContext('2d'), list = Lab.scaleNotes(part.id), color = tone(part.id), on = part.on;
     const X = i => (i + .5) / Lab.STEPS * w, Y = n => n === null ? h - rest / 2 - 2 : top + (1 - list.indexOf(n) / (list.length - 1)) * (h - bottom);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#1a2338'); sky.addColorStop(1, '#101726'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fbf9f0'; g.fillRect(0, 0, w, h);
     g.lineWidth = 1;
-    for (let i = 0; i < 4; i++) { const y = Math.round(top + i / 3 * (h - bottom)) + .5; g.strokeStyle = '#ffffff10'; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    for (let i = 0; i <= Lab.STEPS; i++) { const x = Math.round(i / Lab.STEPS * w) + .5; g.strokeStyle = i % 4 ? '#ffffff0a' : '#ffffff2c'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h - rest); g.stroke(); }
-    g.fillStyle = '#ffffff0f'; g.fillRect(0, h - rest, w, rest);
+    for (let i = 0; i < 4; i++) { const y = Math.round(top + i / 3 * (h - bottom)) + .5; g.strokeStyle = '#ebe6d4'; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    for (let i = 0; i <= Lab.STEPS; i++) { const x = Math.round(i / Lab.STEPS * w) + .5; g.strokeStyle = i % 4 ? '#f0ecde' : '#d9d3bd'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h - rest); g.stroke(); }
+    g.fillStyle = '#f3eedd'; g.fillRect(0, h - rest, w, rest);
     g.font = '10px system-ui'; g.textBaseline = 'middle'; g.textAlign = 'center';
-    for (let i = 0; i < Lab.STEPS; i++) { g.fillStyle = i % 4 ? '#ffffff42' : '#ffffffa0'; g.fillText(String(i + 1), X(i), h - rest / 2); }
-    g.textAlign = 'left'; g.fillStyle = '#ffffff70'; g.fillText('高', 8, top - 4); g.fillText('留白', 8, h - rest - 9);
+    for (let i = 0; i < Lab.STEPS; i++) { g.fillStyle = i % 4 ? '#aaa28c' : '#77705f'; g.fillText(String(i + 1), X(i), h - rest / 2); }
+    g.textAlign = 'left'; g.fillStyle = '#b2a992'; g.fillText('高', 8, top - 4); g.fillText('留白', 8, h - rest - 9);
     g.beginPath(); part.notes.forEach((n, i) => i ? g.lineTo(X(i), Y(n)) : g.moveTo(X(i), Y(n)));
     g.lineJoin = g.lineCap = 'round';
-    if (on) { g.shadowColor = color; g.shadowBlur = 12; }
-    g.strokeStyle = on ? color : '#ffffff36'; g.lineWidth = 3; g.stroke(); g.shadowBlur = 0;
+    g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 3; g.stroke();
     part.notes.forEach((n, i) => {
       g.beginPath(); g.arc(X(i), Y(n), n === null ? 2.5 : 4.5, 0, 6.2832);
-      g.fillStyle = on ? (n === null ? '#ffffff66' : '#fff') : '#ffffff36'; g.fill();
-      if (on && n !== null) { g.lineWidth = 2; g.strokeStyle = color; g.stroke(); }
+      if (on && n !== null) { g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = color; g.stroke(); }
+      else { g.fillStyle = on ? '#c9bda0' : '#cdc7b5'; g.fill(); }
     });
-    if (playhead >= 0) { const x = X(playhead), beam = g.createLinearGradient(x - 14, 0, x + 14, 0); beam.addColorStop(0, '#ffffff00'); beam.addColorStop(.5, '#ffffff5c'); beam.addColorStop(1, '#ffffff00'); g.fillStyle = beam; g.fillRect(x - 14, 0, 28, h); }
+    if (playhead >= 0) { const x = X(playhead); g.fillStyle = '#c9502b1c'; g.fillRect(x - 14, 0, 28, h); g.fillStyle = '#c9502b'; g.fillRect(x - 1, 0, 2, h); }
   }
   function redraw() { document.querySelectorAll('.pitch-line').forEach((c, i) => { if (state.parts[i]) drawLane(c, state.parts[i]); }); }
   function point(event, part, canvas, readout) {
@@ -46,7 +44,7 @@
   function card(part) {
     const el = document.createElement('article');
     el.className = 'instrument' + (part.on ? '' : ' muted'); el.style.setProperty('--tone', tone(part.id));
-    const head = document.createElement('header');
+    const head = document.createElement('div'); head.className = 'instrument-head';
     const swatch = document.createElement('i'); swatch.className = 'swatch';
     const nth = Lab.ordinal(state, part), total = state.parts.filter(p => p.id === part.id).length;
     const nameButton = button('', `更换乐器，当前 ${voice(part.id).name}`, e => { e.stopPropagation(); closePickers(); picker.classList.toggle('open'); }, 'voice-btn');
@@ -63,9 +61,9 @@
       });
       group.append(grid); picker.append(group);
     }
-    const reroll = button('🎲', '只重画' + voice(part.id).name + '这一条线', () => { part.notes = Lab.randomLine(part.id, random()); save(); render(); status(`${voice(part.id).name}换了一条新线。`); }, 'reroll');
-    const toggle = button('', (part.on ? '关闭' : '开启') + voice(part.id).name, () => { part.on = !part.on; save(); render(); }, 'toggle'); toggle.textContent = part.on ? '出声' : '静音'; toggle.setAttribute('aria-pressed', String(part.on));
-    const remove = button('×', '移除' + voice(part.id).name, () => { stop(); state.parts.splice(state.parts.indexOf(part), 1); save(); render(); }, 'remove'); remove.disabled = state.parts.length === 1;
+    const reroll = button('🎲', '只重画' + voice(part.id).name + '这一条线', () => { part.notes = Lab.randomLine(part.id, random()); save(); render(); status(`${voice(part.id).name}换了一条新线。`); }, 'icon-btn reroll');
+    const toggle = button('', (part.on ? '关闭' : '开启') + voice(part.id).name, () => { part.on = !part.on; save(); render(); }, 'icon-btn toggle'); toggle.textContent = part.on ? '出声' : '静音'; toggle.setAttribute('aria-pressed', String(part.on));
+    const remove = button('×', '移除' + voice(part.id).name, () => { stop(); state.parts.splice(state.parts.indexOf(part), 1); save(); render(); }, 'icon-btn remove'); remove.disabled = state.parts.length === 1;
     head.append(swatch, nameButton, picker, reroll, toggle, remove);
     const lane = document.createElement('div'), canvas = document.createElement('canvas'), readout = document.createElement('output');
     lane.className = 'lane'; canvas.className = 'pitch-line'; canvas.setAttribute('aria-label', voice(part.id).name + '的音高线，上下拖动改变音高，拖到最底部留白');
