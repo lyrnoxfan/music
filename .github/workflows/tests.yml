@@ -16,23 +16,18 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install test tools (not shipped with the site)
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --ignore-scripts
       - name: Run composition, export, scheduler and DOM tests
         run: npm test
       - name: Install the sample generator dependency
         run: pip install numpy==2.4.2
-      - name: Rebuild a sparse sample set and compare it with the committed bank
+      - name: Rebuild the nine workshop patches and compare them with the committed files
         run: |
-          python3 tools/build_samples.py --quick --out /tmp/quick-samples
+          python3 tools/build_samples.py --quick --out /tmp/workshop
           python3 - <<'PY'
-          import hashlib, json, pathlib
-          manifest = json.load(open('samples/manifest.json'))
-          committed = {f['id']: f['sha256'] for f in manifest['files']}
-          rebuilt = {p.stem: hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/tmp/quick-samples').glob('*.wav')}
-          assert rebuilt, 'no samples were rebuilt'
-          mismatched = [i for i, h in rebuilt.items() if committed.get(i) != h]
-          assert not mismatched, f'sample bank differs from the generator: {mismatched[:5]}'
-          print(f'{len(rebuilt)} rebuilt samples match the committed bank')
+          import hashlib, pathlib
+          rebuilt = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/tmp/workshop').glob('*.wav')}
+          mismatched = [n for n, h in rebuilt.items() if hashlib.sha256((pathlib.Path('samples') / n).read_bytes()).hexdigest() != h]
+          assert rebuilt and not mismatched, f'workshop samples differ from the generator: {mismatched[:5]}'
+          print(f'{len(rebuilt)} rebuilt workshop samples match the committed files')
           PY
-      - name: Build the single-file edition
-        run: node tools/offline.cjs dist/echo-blocks.html

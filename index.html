@@ -1,54 +1,28 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f1e9"><title>回声工坊 · 拼曲台</title><link rel="stylesheet" href="./blocks/style.css">
-<!--SAMPLE_BANK--></head><body>
-<a class="skip" href="#studio">跳到工作台</a>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f3ec"><title>画一首歌</title>
+<link rel="stylesheet" href="./blocks/style.css"></head><body>
 <div class="wrap">
-<header><a class="brand" href="#">回声工坊</a><span class="small muted">拼曲台 · Echo Blocks　声音有形状，段落有先后。</span></header>
+<header><a class="brand" href="#">画一首歌</a><span class="muted">拉一条线，就是一首曲子</span></header>
 <main>
-<section class="hero" aria-labelledby="title"><div>
-  <div class="eyebrow">ECHO BLOCKS / 自动编曲台</div>
-  <h1 id="title">拼几段心情，<br>就是一首<em>新曲。</em></h1>
-  <p class="intro">选一种心情，前奏、主歌、副歌和尾声会自己排好，每一首都不重复。哪一段不满意就换掉它；想自己写，点开格子，把每一个音改成你的。</p>
-  <div class="tags"><span class="tag">五种心情 · 九种音色</span><span class="tag">可换、可改、可弹</span><span class="tag">点击后才发声</span></div></div>
-<div class="art" aria-hidden="true"><svg viewBox="0 0 600 480" role="presentation"><defs><pattern id="ruled" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M 30 0 L 0 0 0 30" fill="none" stroke="#c9d1bf" stroke-width=".6"/></pattern></defs><rect width="600" height="480" fill="url(#ruled)"/><g rx="10"><rect x="70" y="300" width="110" height="90" fill="#c9d3b8" rx="12"/><rect x="190" y="250" width="110" height="140" fill="#e7c98f" rx="12"/><rect x="310" y="190" width="110" height="200" fill="#e6a58f" rx="12"/><rect x="430" y="270" width="110" height="120" fill="#b9c8dd" rx="12"/></g><path d="M50 430 Q 150 350 250 420 T 450 400 T 650 430" stroke="#a75b41" stroke-width="10" fill="none" stroke-linecap="round"/><g fill="#355d49"><circle cx="125" cy="340" r="9"/><circle cx="245" cy="300" r="9"/><circle cx="365" cy="240" r="9"/><circle cx="485" cy="315" r="9"/></g><path d="M40 110h90m-45-45v90" stroke="#526e8a" stroke-width="1.5"/><circle cx="520" cy="90" r="40" fill="none" stroke="#a75b41" stroke-width="2"/><path d="M482 90h76M520 52v76" stroke="#a75b41" stroke-width="1"/></svg><div class="art-caption">01 / 四段排开，就是一首曲子。</div></div></section>
+<section class="hero" aria-labelledby="title"><h1 id="title">拉一条线，<br>就是一首<em>歌</em>。</h1>
+<p class="intro">线画得越高，这件乐器就越活跃；画得低，它就安静下来。挑几种乐器，给它们各画一条线，按下播放。</p></section>
 
-<section aria-labelledby="moods-title"><div class="section-head"><h2 id="moods-title">选一种心情，开始听。</h2><span class="small muted">每次生成都是一首新曲；同一种心情也可以反复生成。</span></div>
-<div class="gallery" id="moods"></div></section>
+<section class="deck" aria-label="编曲台">
+  <div class="row"><span class="label">心情</span><div class="chips" id="moods"></div></div>
+  <div class="row"><span class="label">节奏</span><div class="chips" id="rhythms"></div></div>
+  <div class="row"><span class="label">速度</span><input id="tempo" type="range" min="50" max="160" step="1" aria-label="速度"><output id="bpm" for="tempo"></output></div>
+  <div class="row top"><span class="label">乐器</span><div id="groups"></div></div>
+  <div class="stage"><canvas id="curve" aria-label="每件乐器的起伏线，上下拖动可以修改"></canvas><div class="legend" id="legend"></div></div>
+  <div class="row"><span class="label">形状</span><div class="chips" id="shapes"></div><span class="hint">套用到 <b id="activeName"></b></span></div>
+  <div class="transport"><button id="play" class="solid" aria-pressed="false">▶ 播放</button><button id="stop">■ 停止</button><button id="again">换一首</button><button id="reset">恢复默认</button><output id="status" aria-live="polite">按播放开始。播放时也可以拖动线条。</output></div>
+</section>
 
-<section class="studio" id="studio" aria-labelledby="studio-title">
-<div class="studio-head"><div><span class="eyebrow">THE WORKBENCH / 编曲台</span><h2 id="studio-title">未命名</h2><span class="small muted" id="song-detail"></span></div>
-<div class="transport"><button class="solid" id="play" aria-pressed="false">播放</button><button id="stop">停止</button><button id="again">换一首</button><label class="field">速度 <input id="tempo" type="number" min="48" max="180" inputmode="numeric" aria-label="速度，每分钟拍数"> BPM</label><label class="field">循环 <select id="loop" aria-label="循环范围"><option value="song">整首</option><option value="block">当前段落</option><option value="bar">当前小节</option></select></label></div></div>
-<div class="scope"><span class="small">正在聆听<br><span id="position">01 : 01</span></span><canvas id="scope" width="1000" height="60" aria-label="声音波形"></canvas></div>
-
-<div class="section-head sub"><h3>段落</h3><div class="palette" id="palette" aria-label="在选中段落后插入"></div></div>
-<div id="blocks" aria-label="段落顺序"></div>
-<div class="toolbar"><button id="regen">换掉本段</button><button id="reharm">换和弦</button><button id="clear-block">清空本段旋律</button><span class="small muted">「换和弦」保留旋律的音型，只换和声。</span></div>
-
-<div class="bar-nav" id="bars"></div>
-<p class="help-line">每四格是一拍，每行是一种乐器。点空格放下一个音，再点一次取走；已亮的格子按住 Shift 再点可换力度。音高与「新音力度」只影响新放下的音。</p>
-<div class="sequencer" id="grid"></div>
-<div class="grid-foot"><div class="tags"><button id="undo">撤销上一步</button><button id="redo">重做</button><button id="clear-bar">清空这一小节</button><button id="restore">恢复本段原样</button></div><div class="tags"><button id="export-wav">导出 WAV</button><button id="export-midi">导出 MIDI</button></div></div>
-<div class="status" id="status" role="status" aria-live="polite">尚未发声。播放前建议把设备音量调低。</div></section>
-
-<section class="keyboard-section" aria-labelledby="keyboard-title"><div>
-  <span class="eyebrow">PLAY A LITTLE / 即兴与跟弹</span><h2 id="keyboard-title">把手指放在声音上。</h2>
-  <p class="small muted">鼠标、触屏和电脑键盘都能弹（A W S E D F T G Y H U J K 对应半音）。打开「跟弹录入」后，播放时弹下的音会落到正在播放段落的旋律轨里。</p>
-  <div class="keyboard-controls"><label class="field">音色 <select id="live-patch" aria-label="即兴音色"></select></label><label class="field">八度 <select id="octave" aria-label="即兴八度"></select></label><label class="field">力度 <select id="live-velocity" aria-label="即兴力度"><option value="0">轻</option><option value="1" selected>中</option><option value="2">重</option></select></label><button id="record" aria-pressed="false">跟弹录入：关</button></div></div>
-<div><div class="piano" id="keyboard" aria-label="即兴键盘"></div><p class="small muted">空格播放 / 暂停 · Esc 停止 · 切到后台自动停止</p></div></section>
-
-<section class="guide" aria-labelledby="guide-title"><span class="eyebrow">THREE SMALL EXPERIMENTS</span><h2 id="guide-title">不用会乐理，也能改得像样。</h2>
-<div class="guide-grid"><article><span class="index">01 / 换段</span><h3>只换不喜欢的那一段。</h3><p>选一段副歌，点「换掉本段」。前后段落的调性和速度不变，所以换进来的那一段一定接得上。多换几次，直到耳朵点头。</p></article><article><span class="index">02 / 留白</span><h3>拿走，不是加上。</h3><p>选前奏，把「琶音」轨静音，再把「细镲」轨也静音。旋律还在，空间却出来了。好听的编曲常常是知道哪里不放东西。</p></article><article><span class="index">03 / 自己写</span><h3>把副歌的第一小节改成你的。</h3><p>循环选「当前小节」，在旋律轨删掉几个音，再选一个音高放回去；或者打开「跟弹录入」，跟着节拍在琴键上弹，弹下的音就是你的旋律。</p></article></div></section>
-
-<section class="library" aria-labelledby="library-title"><div>
-  <span class="eyebrow">THE SOUND CABINET</span><h2 id="library-title">保存、带走，继续写。</h2>
-  <p class="small muted">页面会自动保存最近一次编辑到这个浏览器。浏览器清理数据后可能丢失，重要作品请导出工程；工程只保存段落和音符，可以再次导入修改。</p>
-  <label class="small" for="saveName">作品名</label> <input id="saveName" maxlength="60" value="我的拼曲">
-  <div class="files"><button id="export-project">导出工程 JSON</button><button id="import-project">导入工程</button></div><input id="project-file" type="file" accept=".json,application/json" class="sr" aria-label="选择拼曲台工程文件">
-  <p class="small muted">九种音色由本站的合成器逐音渲染：五个八度内的每个双半音一个采样，播放时最多变调半个音。</p><span class="small" id="bank-info"></span>
-  <details><summary>声音与文件</summary><p class="small">没有外部音频、字体、分析追踪或网络请求。WAV 是整首的离线混音（44.1 kHz 立体声），MIDI 可以带进任何编曲软件继续做。</p></details></div>
-<dl id="patch-list"></dl></section>
+<details class="files"><summary>导出与保存</summary>
+  <p class="hint">这个浏览器会记住当前的作品。要带走或分享，可以导出工程文件、整首音频或 MIDI。</p>
+  <div class="chips"><button id="export-wav">导出音频 WAV</button><button id="export-midi">导出 MIDI</button><button id="export-project">导出工程</button><button id="import-project">打开工程</button><input type="file" hidden id="project-file" accept=".json,application/json"></div>
+</details>
 </main>
-<footer><span>回声工坊 / ECHO BLOCKS<br>给耳朵几张可以换的卡片。</span><span class="muted">不自动播放 · 无需账号 · 作品保存在你的设备</span></footer>
+<footer><span>画一首歌 · 拉线编曲</span><span class="muted">无需账号 · 点击后才发声 · 作品保存在你的设备</span></footer>
 </div>
-<script src="./blocks/music.js"></script><script src="./blocks/engine.js"></script><script src="./blocks/app.js"></script>
+<script src="./samples/manifest.js"></script><script src="./blocks/music.js"></script><script src="./blocks/engine.js"></script><script src="./blocks/app.js"></script>
 </body></html>

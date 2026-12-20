@@ -1,0 +1,7 @@
+# The worker that already serves music.lyrnox.com keeps its name, so the domain stays attached.
+name = "biggest-html"
+compatibility_date = "2026-10-12"
+
+[assets]
+directory = "../dist/site"
+not_found_handling = "auto-trailing-slash"

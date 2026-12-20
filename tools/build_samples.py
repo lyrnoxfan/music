@@ -104,8 +104,7 @@ def build(out, stride, quick):
             (out / name).write_bytes(raw)
             files.append(dict(id=f"{patch['id']}-{note}", bytes=len(raw), sha256=digest))
             audio += len(raw)
-    config = dict(rate=RATE, stride=stride, patches=[{k: v for k, v in p.items() if k != "voice"} for p in PATCHES])
-    (out / "manifest.json").write_text(json.dumps(dict(config=config, sampleCount=len(files), uniqueSamples=len(hashes), wavBytes=audio, files=files), indent=1))
+    # tools/build_bank.py reads these files and writes the single manifest for the whole bank.
     return len(files), audio
 
 

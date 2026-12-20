@@ -60,22 +60,25 @@ const Music = (() => {
       progs: [[[0, 1], [8, 1], [5, 0], [7, 1]], [[0, 1], [5, 1], [0, 1], [7, 1]], [[0, 1], [10, 0], [5, 1], [0, 1]]],
     },
   };
-  // Onset patterns of one bar. The first twelve are the bar rhythms of the six workshop pieces.
-  const RHYTHMS = [
-    [0, 2, 4, 6, 8, 10, 12], [0, 2, 4, 8, 10, 12], [0, 3, 5, 7, 9, 12], [0, 4, 8, 11, 13],
-    [0, 2, 4, 6, 7, 8, 10, 12], [0, 2, 4, 6, 8, 10, 11, 12], [0, 2, 3, 5, 6, 8, 10, 12, 14],
-    [0, 4, 6, 8, 10, 12], [0, 2, 4, 7, 8, 10, 12], [0, 4, 8, 12, 14], [0, 2, 3, 5, 6, 8, 10, 12],
-    [0, 2, 4, 6, 8, 9, 10, 12],
-  ];
-  const SPARSE = [[0, 4, 8, 12], [0, 8, 12], [0, 4, 8], [0, 10, 12], [0, 4, 10], [0, 8], [0, 6, 8], [0, 4, 6, 12], [0, 2, 8, 12]];
-  const CADENCE = [[0, 4, 8, 12], [0, 2, 4, 8], [0, 4, 8], [0, 8, 12], [0, 4, 8, 10], [0, 2, 4, 6, 8]];
-  const FORMS = [
-    ['intro', 'verse', 'chorus', 'verse', 'chorus', 'outro'],
-    ['intro', 'verse', 'chorus', 'break', 'chorus', 'outro'],
-    ['intro', 'verse', 'break', 'chorus', 'chorus', 'outro'],
-    ['intro', 'chorus', 'verse', 'chorus', 'break', 'outro'],
-    ['intro', 'verse', 'verse', 'chorus', 'outro'],
-  ];
+  // A rhythm is three drum tiers: quiet, moving and full. The curve picks the tier for each bar.
+  const RHYTHMS = {
+    soft: { name: '轻拍', text: '只有细镲和零星的底鼓', offbeat: false, tiers: [[0], [0, 8], [0, 8, 14]], snare: [[], [], [12]] },
+    walk: { name: '漫步', text: '底鼓走一三拍，沙鼓轻轻应和', offbeat: false, tiers: [[0, 8], [0, 8], [0, 6, 8, 14]], snare: [[], [12], [4, 12]] },
+    dance: { name: '舞曲', text: '四拍底鼓，适合跟着点头', offbeat: false, tiers: [[0, 8], [0, 4, 8, 12], [0, 4, 8, 12]], snare: [[], [4, 12], [4, 12]] },
+    swing: { name: '摇摆', text: '反拍细镲，脚步带一点切分', offbeat: true, tiers: [[0, 10], [0, 6, 10], [0, 6, 8, 14]], snare: [[], [4], [4, 12]] },
+  };
+  // Ready-made shapes for the energy line, as a function of the position across the song (0..1).
+  const SHAPES = {
+    hill: ['山峦', '慢慢起来，再落回去', x => .2 + .7 * Math.sin(Math.PI * x) ** 1.2],
+    climb: ['爬坡', '一路向前，到结尾最热闹', x => .12 + .82 * x ** .8],
+    wave: ['波浪', '起来又下去，像海浪', x => .45 + .4 * Math.sin(Math.PI * 3 * x - Math.PI / 2)],
+    calm: ['平静', '几乎不起伏，适合当作背景', x => .36 + .06 * Math.sin(Math.PI * 2 * x)],
+    tale: ['讲故事', '安静地说，热闹地答', x => .3 + .5 * Math.sin(Math.PI * x) + .18 * Math.sin(Math.PI * 7 * x)],
+  };
+  const SECTIONS = 6;
+  const tier = e => e < .35 ? 0 : e < .7 ? 1 : 2;
+  const roleFor = e => e < .3 ? 'intro' : e < .6 ? 'verse' : 'chorus';
+
   // One-bar figures: the onset steps and the scale-step intervals between consecutive notes.
   // They are read from the bar rhythms of the six workshop melodies, so every mood draws
   // on figures that are already known to sing; recombination makes the new lines.
@@ -109,28 +112,36 @@ const Music = (() => {
     });
   }
 
-  /* Lead line: the rhythm is borrowed from the workshop melodies, the pitches follow the chords. */
-  function leadLine(mood, chords, seed, role) {
+  /* Lead line: one-bar figures recombined; the curve decides where it sings and where it rests. */
+  function leadLine(mood, chords, seed, lift, e, ending) {
     const r = rng(seed), scale = mood.scale, tonic = chords[0].root, out = [];
-    if (role === 'break') return out;
     const len = scale.length, pc = tonic % 12, base = 48 + pc, center = 67;
     const toMidi = d => 12 * Math.floor(d / len) + scale[((d % len) + len) % len] + base;
     // Scale index of a note; a note outside the scale maps to the index just below it.
     const toIndex = n => { const oct = Math.floor((n - base) / 12), off = ((n - base) % 12 + 12) % 12; let pos = 0; for (let i = 0; i < len && scale[i] <= off; i++) pos = i; return oct * len + pos; };
     const isTone = (n, ch) => [0, ch.third, 7].includes((((n - ch.root) % 12) + 12) % 12);
     const tones = ch => { const t = []; for (let n = 52; n <= 84; n++) if (isTone(n, ch)) t.push(n); return t; };
-    const nearest = (list, target) => list.reduce((a, b) => Math.abs(b - target) < Math.abs(a - target) ? b : a, list[0]);
+    // Nearest candidate to a target. `avoid` is skipped unless it is the only candidate.
+    const nearest = (list, target, avoid = -1) => list.reduce((a, b) => {
+      if (b === avoid) return a;
+      if (a === avoid || a === null) return b;
+      const da = Math.abs(a - target), db = Math.abs(b - target);
+      return db < da || (db === da && target >= a && b > a) ? b : a;
+    }, null);
     const tonics = []; for (let x = 57; x <= 86; x++) if (x % 12 === pc) tonics.push(x);
-    const pool = POOLS[mood.name ? Object.keys(MOODS).find(k => MOODS[k] === mood) : 'rain'].flatMap(k => LICKS[k]);
+    const pool = POOLS[Object.keys(MOODS).find(k => MOODS[k] === mood)].flatMap(k => LICKS[k]);
     const cadences = pool.filter(l => l[0].length >= 3 && l[0][l[0].length - 1] <= 12 && l[0][l[0].length - 1] >= 8);
     const figure = list => pick(r, list), first = figure(pool), second = figure(pool.filter(l => l !== first));
-    const cadence = figure(cadences), home = figure(cadences.filter(l => l !== cadence));
-    const light = role === 'intro' || role === 'outro', lift = role === 'chorus' ? 1 : 0;
-    const bars = [[first, 0], [second, 2], [first, 1], [cadence, 0], [second, 1], [figure(pool.filter(l => l !== first && l !== second)), 3], [first, 4], [home, -1]];
+    const cadence = figure(cadences), home = figure(cadences.filter(l => l !== cadence)), third = figure(pool.filter(l => l !== first && l !== second));
+    // Rise of each bar, in steps of two semitones around the centre; the last bar falls home.
+    const bars = [[first, 0], [second, 2], [first, 1], [cadence, 0], [second, 1], [third, 3], [first, 4], [home, -1]];
     bars.forEach(([lick, rise], bar) => {
-      const ch = chords[bar], [steps, intervals] = lick;
-      let n = nearest(tones(ch), center + (rise + lift) * 2), last = -1;
+      if (e[bar] < .15) return;
+      const ch = chords[bar], [steps, intervals] = lick, thin = e[bar] < .35;
+      if (ending && bar === 7) { out[7 * BAR] = { n: nearest(tonics, center - 7 + lift * 2), v: 2 }; return; }
+      let n = nearest(tones(ch), center + rise * 2 + lift * 2), lastStep = -16;
       steps.forEach((k, i) => {
+        if (thin && k % 4) return;
         if (i) n = toMidi(toIndex(n) + intervals[i]);
         // Every beat is a chord tone: a figure that lands beside the chord is nudged onto it.
         if (k % 4 === 0 && !isTone(n, ch)) {
@@ -138,120 +149,142 @@ const Music = (() => {
           if (beside.length) n = nearest(beside, n);
         }
         if (bar === 7 && i === steps.length - 1) n = nearest(tonics, n);
-        if (light && bar === 7) { if (i) return; n = nearest(tonics, center - 7); }
-        else if (light && k % 4) return;
-        // Out-of-range notes move by octaves, which keeps them inside the chord.
         while (n < 57) n += 12;
         while (n > 86) n -= 12;
         out[bar * BAR + k] = { n, v: k % 8 === 0 ? 2 : k % 4 ? 1 : 0 };
+        lastStep = k;
       });
     });
     return out;
   }
 
-  /* Accompaniment figures, one bar at a time, all read from the chord. */
-  function accompany(tracks, mood, chords, seed, role) {
-    const r = rng(Math.imul(seed, 7919) ^ 0x5bd1e995), full = role === 'chorus', light = role === 'intro' || role === 'outro';
-    for (let bar = 0; bar < 8; bar++) {
-      const ch = chords[bar], a = bar * BAR, R = ch.root, t = ch.third;
-      // Chord tones only: the answer figure stays below 84, so it picks the lower octave when needed.
-      const top = R + 31 <= 84 ? R + 24 : R + 12, oct = n => n + 12 <= 84 ? n + 12 : n;
-      const arpNotes = [R + 12, R + 19, R + 12 + t, R + 24];
-      const arpSteps = light ? [0, 6, 10] : full ? [0, 2, 4, 6, 8, 10, 12, 14] : [0, 3, 6, 10, 14];
-      if (role === 'outro' && bar === 7) arpSteps.splice(1);
-      arpSteps.forEach((k, i) => put(tracks[1], a + k, full && i % 2 ? oct(arpNotes[(i + bar) % 4]) : arpNotes[(i + bar) % 4], i % 2 ? 0 : 1));
-      if (!light || bar >= 4) [4, 12].forEach((k, i) => put(tracks[2], a + k, top + (i ? 7 : 0), bar % 2 ? 0 : 1));
-      if (bar % 2 === (light ? 0 : 1)) [7, 15].forEach((k, i) => put(tracks[3], a + k, top + (i ? t : 7), 0));
-      if (light) [3, 11].forEach((k, i) => put(tracks[3], a + k, top + (i ? 7 : t), 0));
-      [0, 8].forEach((k, i) => put(tracks[4], a + k, R + (i ? 7 : 0), i ? 0 : 1));
-      if (full && bar % 2) put(tracks[4], a + 12, R + 12, 0);
-      if (!full || bar % 2 === 0) [0, 6, 10].forEach((k, i) => put(tracks[5], a + k, R + 12 + [0, t, 7][i], 0));
-      // Only the verse and chorus carry a backbeat; the other roles keep a light hat.
-      const driven = full || role === 'verse', kicks = full ? [0, 6, 8, 14] : driven ? [0, 8] : [];
-      kicks.forEach(k => put(tracks[6], a + k, 36, k === 0 ? 2 : 1));
-      if (full) [4, 12].forEach(k => put(tracks[7], a + k, 36, k === 12 && bar % 2 ? 2 : 1));
-      const hats = !driven ? [4, 12] : full || mood.bpm[0] >= 100 ? [2, 4, 6, 8, 10, 12, 14] : [2, 6, 10, 14];
-      hats.forEach(k => put(tracks[8], a + k, 36, k % 4 === 2 ? 0 : r() < .25 ? 2 : 1));
-    }
-    if (role === 'outro') for (const i of [6, 7, 8]) tracks[i].notes.fill(null, 6 * BAR);
-    if (role === 'outro') {
-      [0, chords[7].third, 7].forEach((iv, i) => put(tracks[5], 7 * BAR + i, chords[7].root + 12 + iv, 1));
-      put(tracks[4], 7 * BAR, chords[7].root, 2);
-      put(tracks[1], 7 * BAR, chords[7].root + 12, 1);
-    }
-  }
+  const BARS = SECTIONS * 8;
+  const BANK = typeof SampleBank !== 'undefined' ? SampleBank : require('../samples/manifest.js');
+  const VOLUME = { lead: .8, harmony: .4, bass: .62, drum: .5 }, PAN = { lead: .05, harmony: -.25, bass: 0, drum: .2 };
+  const DEFAULT_PARTS = ['piano', 'flute', 'bass', 'drumkick', 'drumsnare', 'drumhat'];
+  const DEFAULT_CURVE = { lead: 'hill', harmony: 'calm', bass: null, drum: 'hill' };
+  const hash = text => [...text].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 7) >>> 0;
+  const patchOf = id => BANK.patches.find(p => p.id === id);
+  // Drums that sound at their own pitch; the timpani is tuned to the chord.
+  const FIXED = id => id !== 'drumtimpani';
 
-  function renderTracks(block, song) {
-    const mood = MOODS[song.mood], chords = chordsOf(mood, block.prog, song.tonic), tracks = emptyTracks();
-    accompany(tracks, mood, chords, block.seed, block.role);
-    tracks[0].patch = mood.lead;
-    tracks[1].patch = block.role === 'chorus' ? mood.lead === 'pluck' ? 'felt' : 'pluck' : 'pluck';
-    tracks[3].patch = mood.bell;
-    const lead = leadLine(mood, chords, block.seed, block.role);
-    lead.forEach((cell, i) => { if (cell) put(tracks[0], i, cell.n, cell.v); });
-    if (block.role === 'chorus') {
-      // The melody returns an octave lower on the felt piano, on the strong beats only.
-      tracks[2].patch = 'felt';
-      lead.forEach((cell, i) => { if (cell && i % 8 === 0) put(tracks[2], i, cell.n - 12, 0); });
-    }
-    if (block.role === 'break') {
-      for (let bar = 0; bar < 8; bar++) {
-        const ch = chords[bar], top = ch.root + 31 <= 84 ? ch.root + 24 : ch.root + 12;
-        (bar % 2 ? [3, 6, 11, 14] : [0, 4, 8, 12]).forEach((k, i) => put(tracks[2], bar * BAR + k, top + [0, ch.third, 7, ch.third][i], i === 0 ? 1 : 0));
+  /* What every part plays in one section. The melody and chords come from the section;
+   * how much each instrument plays comes from its own curve. */
+  function render(song, at) {
+    const mood = MOODS[song.mood], sec = song.sections[at], chords = chordsOf(mood, sec.prog, song.tonic);
+    const rhythm = RHYTHMS[song.rhythm], ending = at === song.sections.length - 1;
+    let leads = 0;
+    return song.parts.map(part => {
+      const patch = patchOf(part.id);
+      if (!patch || !part.on) return null;
+      const e = part.curve.slice(at * 8, at * 8 + 8), notes = Array(STEPS).fill(null), r = rng(sec.seed ^ hash(part.id));
+      const add = (bar, k, n, v) => { if (n >= 36 && n <= 86) notes[bar * BAR + k] = { n, v }; };
+      if (patch.role === 'lead') {
+        // The first melody instrument sings the line; later ones double it an octave away on the beats.
+        const mean = e.reduce((x, y) => x + y, 0) / 8, lead = leadLine(mood, chords, sec.seed, Math.round(mean * 4), e, ending), shift = leads++ ? (part.id.length % 2 ? 12 : -12) : 0;
+        lead.forEach((cell, i) => {
+          if (!cell || (shift && i % 4)) return;
+          let n = cell.n + shift; while (n < 57 || n > 86) n += n < 57 ? 12 : -12;
+          notes[i] = { n, v: shift ? Math.min(cell.v, 1) : cell.v };
+        });
+        return { patch: part.id, volume: VOLUME.lead, pan: PAN.lead, notes };
       }
-    }
-    return tracks;
+      for (let bar = 0; bar < 8; bar++) {
+        const energy = e[bar], level = tier(energy), ch = chords[bar], a = bar * BAR, R = ch.root, t = ch.third, quiet = energy < .12;
+        const top = R + 31 <= 84 ? R + 24 : R + 12, oct = n => n + 12 <= 84 ? n + 12 : n;
+        const arp = [R + 12, R + 19, R + 12 + t, R + 24];
+        if (patch.role === 'harmony') {
+          if (quiet) { add(bar, 0, R + 12, 0); continue; }
+          if (patch.sustained) {
+            const beats = level === 0 ? [0] : level === 1 ? [0, 8] : [0, 4, 8, 12];
+            beats.forEach((k, i) => [0, t, 7].forEach(iv => add(bar, k, R + 12 + iv, i ? 0 : 1)));
+            if (level === 2) add(bar, 6, top, 0);
+          } else {
+            const steps = level === 0 ? [0, 6, 10] : level === 1 ? [0, 3, 6, 10, 14] : [0, 2, 4, 6, 8, 10, 12, 14];
+            steps.forEach((k, i) => add(bar, k, level === 2 && i % 2 ? oct(arp[(i + bar) % 4]) : arp[(i + bar) % 4], i % 2 ? 0 : 1));
+          }
+        } else if (patch.role === 'bass') {
+          const steps = quiet ? [[0, 0, 0]] : level === 0 ? [[0, 0, 1]] : level === 1 ? [[0, 0, 1], [8, 7, 0]] : [[0, 0, 1], [8, 7, 0], [12, 0, 0]];
+          steps.forEach(([k, iv, v]) => add(bar, k, R + iv + (level === 2 && k === 12 ? 12 : 0), v));
+        } else switch (part.id) {
+          case 'drumkick': case 'kick': rhythm.tiers[level].forEach(k => add(bar, k, 36, k === 0 ? 2 : 1)); break;
+          case 'drumsnare': case 'snare': case 'drumclap': rhythm.snare[level].forEach(k => add(bar, k, 36, k === 12 && bar % 2 ? 2 : 1)); break;
+          case 'drumhat': case 'hat': (quiet ? [4, 12] : energy < .45 || rhythm.offbeat ? [2, 6, 10, 14] : [2, 4, 6, 8, 10, 12, 14]).forEach(k => add(bar, k, 36, k % 4 === 2 ? 0 : r() < .25 ? 2 : 1)); break;
+          case 'drumshaker': (level < 1 ? [] : level === 1 ? [2, 6, 10, 14] : [2, 3, 6, 7, 10, 11, 14, 15]).forEach(k => add(bar, k, 36, k % 2 ? 0 : 1)); break;
+          case 'drumopenhat': if (level === 2 || level === 1 && bar % 2) add(bar, 14, 36, 0); break;
+          case 'drumlowtom': case 'drumhitom': if (level === 2 && bar % 2) [12, 13, 14, 15].forEach(k => add(bar, k, 36, k % 2 ? 0 : 1)); break;
+          case 'drumcrash': if (level === 2 && (bar === 0 || tier(e[bar - 1]) < 2 || bar % 4 === 0)) add(bar, 0, 36, 1); break;
+          case 'drumride': if (level === 2) [0, 4, 8, 12].forEach(k => add(bar, k, 36, 0)); break;
+          case 'drumtamb': case 'drumcowbell': if (level >= 1) (level === 1 ? [4, 12] : [2, 6, 10, 14]).forEach(k => add(bar, k, 36, 0)); break;
+          case 'drumtimpani': if (level >= 1 && bar % 4 === 0) add(bar, 0, Math.max(36, R), 2); break;
+          default: if (!quiet) [0, 8].forEach(k => add(bar, k, 36, k ? 0 : 1));
+        }
+        if (ending && bar === 7 && patch.role !== 'drum') {
+          for (let k = 0; k < 16; k++) notes[7 * BAR + k] = null;
+          [0, t, 7].forEach((iv, i) => add(7, i, R + 12 + iv, 1));
+        }
+      }
+      return { patch: part.id, volume: VOLUME[patch.role], pan: PAN[patch.role], notes };
+    });
   }
 
-  function makeBlock(song, role, seed) {
-    const mood = MOODS[song.mood];
-    const block = { role, seed: seed >>> 0, prog: pick(rng(seed ^ 0x9e3779b9), mood.progs), tracks: null };
-    block.tracks = renderTracks(block, song);
-    return block;
+  /* Shape of a part across the whole song: one energy per bar. */
+  function curveFor(shape, bars, seed) {
+    const f = SHAPES[shape] ? shape : 'hill', r = rng(seed ^ 0x51ed270b), noise = Array.from({ length: 6 }, () => r() * 2 - 1);
+    return Array.from({ length: bars }, (_, i) => {
+      const x = (i + .5) / bars, v = SHAPES[f][2](x) + (f === 'tale' ? noise[Math.floor(x * 6)] * .12 : 0);
+      return Math.round(clamp(v, .02, .98) * 100) / 100;
+    });
   }
-  function makeSong(mood, seed) {
+  function part(song, id, seed) {
+    const role = patchOf(id).role, curve = DEFAULT_CURVE[role] ? curveFor(DEFAULT_CURVE[role], BARS, seed) : Array.from({ length: BARS }, (_, i) => +(.5 + .08 * Math.sin(i / BARS * Math.PI * 2)).toFixed(2));
+    return { id, on: true, curve };
+  }
+  function makeSong(mood, seed, rhythm) {
     const key = MOODS[mood] ? mood : 'rain', m = MOODS[key], r = rng(seed);
-    const song = { format: 'echo-blocks', version: 1, title: '', mood: key, tonic: pick(r, m.tonics), bpm: m.bpm[0] + Math.floor(r() * (m.bpm[1] - m.bpm[0] + 1)), seed: seed >>> 0, blocks: [] };
-    song.blocks = pick(r, FORMS).map((role, i) => makeBlock(song, role, (seed + i * 7919 + 13) >>> 0));
-    song.title = m.name;
+    const song = { format: 'line-song', version: 1, title: m.name, mood: key, tonic: pick(r, m.tonics), bpm: m.bpm[0] + Math.floor(r() * (m.bpm[1] - m.bpm[0] + 1)), seed: seed >>> 0, rhythm: RHYTHMS[rhythm] ? rhythm : 'walk', parts: [], sections: [] };
+    song.sections = Array.from({ length: SECTIONS }, (_, i) => ({ seed: (seed + i * 7919 + 13) >>> 0, prog: pick(rng((seed + i * 7919 + 13) >>> 0 ^ 0x9e3779b9), m.progs) }));
+    song.parts = DEFAULT_PARTS.map(id => part(song, id, seed));
     return song;
   }
-  function chords(block, song) { return chordsOf(MOODS[song.mood], block.prog, song.tonic); }
-  /* Share of lead notes that belong to the sounding chord, the workshop's own measure of a line that holds together. */
-  function chordToneRate(block, song) {
-    const cs = chords(block, song), lead = block.tracks[0].notes;
+  /* A new melody and chord set for the same instruments and lines. */
+  function reseed(song, seed) {
+    const next = { ...song, seed: seed >>> 0 };
+    next.sections = song.sections.map((s, i) => ({ seed: (seed + i * 7919 + 13) >>> 0, prog: pick(rng((seed + i * 7919 + 13) >>> 0 ^ 0x9e3779b9), MOODS[song.mood].progs) }));
+    return next;
+  }
+  const chords = (song, at) => chordsOf(MOODS[song.mood], song.sections[at].prog, song.tonic);
+  /* Share of melody notes that belong to the sounding chord, the workshop's own measure of a line that holds together. */
+  function chordToneRate(song, at = 0) {
+    const cs = chords(song, at), lead = render(song, at).find(p => p && patchOf(p.patch).role === 'lead');
+    if (!lead) return null;
     let notes = 0, tones = 0, strong = 0, strongTones = 0;
-    lead.forEach((cell, i) => {
+    lead.notes.forEach((cell, i) => {
       if (!cell) return;
-      const ch = cs[Math.floor(i / BAR)], iv = (((cell.n - ch.root) % 12) + 12) % 12, is = [0, ch.third, 7].includes(iv);
+      const ch = cs[Math.floor(i / BAR)], is = [0, ch.third, 7].includes((((cell.n - ch.root) % 12) + 12) % 12);
       notes++; tones += is; if (i % 4 === 0) { strong++; strongTones += is; }
     });
     return { notes, tones, strong, strongTones, all: notes ? tones / notes : 0, beat: strong ? strongTones / strong : 0 };
   }
 
   const uint = v => Number.isInteger(v) && v >= 0 && v <= 4294967295;
+  const round2 = v => Math.round(v * 100) / 100;
   function validate(raw) {
-    const bad = () => { throw Error('这不是有效的拼曲台工程'); };
-    if (!raw || raw.format !== 'echo-blocks' || raw.version !== 1 || !Object.hasOwn(MOODS, raw.mood) || !uint(raw.seed) || !Number.isFinite(raw.bpm) || raw.bpm < 48 || raw.bpm > 180) bad();
-    const tonicOk = MOODS[raw.mood].tonics.includes(raw.tonic);
-    if (!tonicOk || typeof raw.title !== 'string' || raw.title.length > 60 || !Array.isArray(raw.blocks) || !raw.blocks.length || raw.blocks.length > 16) bad();
-    const song = { format: 'echo-blocks', version: 1, title: raw.title, mood: raw.mood, tonic: raw.tonic, bpm: Math.round(raw.bpm), seed: raw.seed, blocks: [] };
-    for (const b of raw.blocks) {
-      if (!b || !Object.hasOwn(ROLES, b.role) || !uint(b.seed) || !Array.isArray(b.prog) || b.prog.length !== 4) bad();
-      const prog = b.prog.map(p => Array.isArray(p) && p.length === 2 && Number.isInteger(p[0]) && p[0] >= 0 && p[0] <= 11 && (p[1] === 0 || p[1] === 1) ? [p[0], p[1]] : bad());
-      if (!MOODS[raw.mood].progs.some(q => JSON.stringify(q) === JSON.stringify(prog)) || !Array.isArray(b.tracks) || b.tracks.length !== TRACKS.length) bad();
-      const tracks = b.tracks.map((t, i) => {
-        if (!t || !PATCHES.some(p => p.id === t.patch) || typeof t.mute !== 'boolean' || !Number.isFinite(t.volume) || t.volume < 0 || t.volume > 1 || !Array.isArray(t.notes) || t.notes.length !== STEPS) bad();
-        return { patch: t.patch, mute: t.mute, volume: t.volume, notes: t.notes.map(cell => {
-          if (cell === null) return null;
-          if (!cell || !Number.isInteger(cell.n) || cell.n < (DRUMS.includes(t.patch) ? 36 : 36) || cell.n > 86 || !Number.isInteger(cell.v) || cell.v < 0 || cell.v > 2) bad();
-          return { n: DRUMS.includes(t.patch) ? 36 : cell.n, v: cell.v };
-        }) };
-      });
-      song.blocks.push({ role: b.role, seed: b.seed, prog, tracks });
+    const bad = () => { throw Error('这不是有效的「画一首歌」工程'); };
+    const ids = new Set(BANK.patches.map(p => p.id)), curveOk = c => Array.isArray(c) && c.length === BARS && c.every(v => typeof v === 'number' && v >= 0 && v <= 1);
+    if (!raw || raw.format !== 'line-song' || raw.version !== 1 || !Object.hasOwn(MOODS, raw.mood) || !Object.hasOwn(RHYTHMS, raw.rhythm) || !uint(raw.seed) || !Number.isFinite(raw.bpm) || raw.bpm < 48 || raw.bpm > 180) bad();
+    if (!MOODS[raw.mood].tonics.includes(raw.tonic) || typeof raw.title !== 'string' || raw.title.length > 60 || !Array.isArray(raw.sections) || raw.sections.length !== SECTIONS || !Array.isArray(raw.parts) || raw.parts.length > 12) bad();
+    const song = { format: 'line-song', version: 1, title: raw.title, mood: raw.mood, tonic: raw.tonic, bpm: Math.round(raw.bpm), seed: raw.seed, rhythm: raw.rhythm, parts: [], sections: [] };
+    for (const p of raw.parts) {
+      if (!p || !ids.has(p.id) || typeof p.on !== 'boolean' || !curveOk(p.curve)) bad();
+      song.parts.push({ id: p.id, on: p.on, curve: p.curve.map(round2) });
+    }
+    for (const s of raw.sections) {
+      if (!s || !uint(s.seed) || !Array.isArray(s.prog) || s.prog.length !== 4 || !MOODS[raw.mood].progs.some(q => JSON.stringify(q) === JSON.stringify(s.prog))) bad();
+      song.sections.push({ seed: s.seed, prog: s.prog.map(p => [p[0], p[1]]) });
     }
     return song;
   }
-  return { STEPS, BAR, PATCHES, DRUMS, TRACKS, ROLES, MOODS, RHYTHMS, FORMS, NAMES, rng, clamp, noteName, chordsOf, chords, chordName, renderTracks, makeBlock, makeSong, chordToneRate, validate, emptyTracks };
+  return { STEPS, BAR, BARS, SECTIONS, PATCHES: BANK.patches, VOLUME, PAN, ROLES, MOODS, RHYTHMS, SHAPES, DEFAULT_PARTS, tier, roleFor, curveFor, rng, clamp, noteName, chordsOf, chords, chordName, render, part, makeSong, reseed, chordToneRate, validate };
 })();
 if (typeof module !== 'undefined') module.exports = Music;
