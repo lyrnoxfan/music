@@ -2,7 +2,8 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f4ee"><title>一曲 · 此刻的纯音乐</title><link rel="stylesheet" href="./blocks/style.css"></head>
 <body><main>
 <header><a href="#" class="brand" aria-label="一曲首页"><span class="brand-mark">♪</span>一曲</a><span>一首只属于此刻的纯音乐</span></header>
-<section class="intro"><span class="eyebrow">A LITTLE SONG, JUST FOR NOW</span><h1>下一首歌，<br>还没有人听过。</h1><p>选一个心情，定一个节奏。剩下的，交给旋律。</p></section>
+<nav class="modes" aria-label="使用方式"><button data-mode="demo" aria-pressed="true">听一首 Demo</button><button data-mode="lab" aria-pressed="false">自己作曲 · 实验</button></nav>
+<div id="demo-view"><section class="intro"><span class="eyebrow">A LITTLE SONG, JUST FOR NOW</span><h1>下一首歌，<br>还没有人听过。</h1><p>选一个心情，定一个节奏。剩下的，交给旋律。</p></section>
 <section class="maker" aria-label="生成一首纯音乐">
   <div class="choice"><div class="label"><span>01</span>今天想听什么？</div><div id="moods" class="moods" role="group" aria-label="选择心情"></div></div>
   <div class="choice"><div class="label"><span>02</span>脚步要多快？</div><div id="rhythms" class="rhythms" role="group" aria-label="选择节奏"></div></div>
@@ -14,7 +15,15 @@
   <div class="transport"><button id="play" class="play" disabled aria-label="播放">▶</button><div class="timeline"><input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="播放进度"><div class="time"><span id="elapsed">00:00</span><span id="duration">--:--</span></div></div></div>
   <p id="status" class="status" role="status" aria-live="polite">每次生成，都是一首新的曲子。</p>
 </section>
-<footer><span>为散步、发呆，和不想说话的时刻。</span><button id="save" disabled>保存曲谱</button></footer>
+<footer><span>为散步、发呆，和不想说话的时刻。</span><button id="save" disabled>保存曲谱</button></footer></div>
+<section id="lab-view" hidden aria-label="自己作曲实验">
+  <div class="lab-intro"><span class="eyebrow">A SMALL SKETCH</span><h1>一条线，一件乐器。</h1><p>上下拖动改变音高，最下面是留白。给每件乐器画一条线，再听它们合在一起。</p></div>
+  <div class="lab-controls"><button id="lab-play" class="lab-play">▶ 播放合奏</button><label>速度 <input id="lab-tempo" type="range" min="60" max="130" value="88"><output id="lab-bpm">88</output></label></div>
+  <div id="instruments" class="instruments"></div>
+  <button id="add-instrument" class="add-instrument">＋ 加一件乐器</button>
+  <p class="lab-hint">音高会吸附到五声音阶，让几件乐器更容易合得来。每个格子是一拍，共四小节。</p>
+  <p id="lab-status" class="lab-status" role="status" aria-live="polite">先拖动一条线，再点播放。</p>
+</section>
 </main>
-<script src="./samples/manifest.js"></script><script src="./blocks/themes.js"></script><script src="./blocks/composer.js"></script><script src="./blocks/player.js"></script><script src="./blocks/app.js"></script>
+<script src="./samples/manifest.js"></script><script src="./blocks/themes.js"></script><script src="./blocks/composer.js"></script><script src="./blocks/player.js"></script><script src="./blocks/app.js"></script><script src="./blocks/lab.js"></script><script src="./blocks/lab-ui.js"></script>
 </body></html>

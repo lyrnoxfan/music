@@ -42,6 +42,7 @@
     data.forEach((v, i) => { const x = i / 127 * w, y = v / 255 * h; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
   }
   async function generate() {
+    window.dispatchEvent(new Event('lab:stop'));
     const ticket = ++generation; if (player) player.dispose();
     song = Song.create(mood, rhythm, random()); showSong(); $('generate').disabled = true; $('play').disabled = true; status('正在把乐句和乐器放在一起…');
     try {
@@ -53,7 +54,7 @@
     finally { if (ticket === generation) { $('generate').disabled = false; $('play').disabled = false; } }
   }
   $('generate').onclick = generate;
-  $('play').onclick = async () => { if (!player) return; try { await player.play(); playState(); status(player.playing ? '正在播放。' : '已暂停。'); } catch { status('声音没有启动，请再点一次播放。'); } };
+  $('play').onclick = async () => { if (!player) return; window.dispatchEvent(new Event('lab:stop')); try { await player.play(); playState(); status(player.playing ? '正在播放。' : '已暂停。'); } catch { status('声音没有启动，请再点一次播放。'); } };
   $('seek').oninput = () => { if (player) $('elapsed').textContent = time(player.duration * $('seek').value / 1000); };
   $('seek').onchange = () => { if (player) { player.seek($('seek').value / 1000); tick(); playState(); } };
   function download(blob, name) { const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000); }
@@ -67,6 +68,7 @@
   window.addEventListener('resize', drawWave);
   document.addEventListener('visibilitychange', () => { if (document.hidden && player?.playing) { player.pause(); playState(); status('页面进入后台，已暂停。'); } });
   window.addEventListener('keydown', e => { if (e.code === 'Space' && !e.target.matches('button,input')) { e.preventDefault(); if (player) $('play').click(); } });
+  window.addEventListener('demo:pause', () => { if (player?.playing) { player.pause(); playState(); } });
   try { const saved = localStorage.getItem('one-song.last'); if (saved) { song = Song.validate(JSON.parse(saved)); mood = song.mood; rhythm = song.rhythm; showSong(); status('上一次的曲子还在。点播放继续听。'); } } catch {}
   choices(); drawWave(); document.documentElement.dataset.ready = 'true';
   window.songDiagnostics = () => ({ mood, rhythm, title: song?.title, playing: !!player?.playing, duration: song && Song.duration(song), ready: true });
