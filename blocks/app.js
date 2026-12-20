@@ -3,7 +3,7 @@
   const {types, settings, phrase} = PhraseScore;
   const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
   const block = type => ({type, seed:seed(), locked:false});
-  let song = seed(), blocks = [0,1,2,3].map(block);
+  let song = 19731, blocks = [0,1,2,3].map((type,i)=>({...block(type),seed:120+i*811}));
   let ctx, bus, timer, generation=0, playing=false;
   function button(label, action, title=label) {
     const b=document.createElement('button');
@@ -27,6 +27,14 @@
       const el=document.createElement('article'), title=document.createElement('b');
       el.className='block'; el.style.setProperty('--tone',types[b.type][2]);
       title.textContent=(i+1)+' · '+types[b.type][0]; el.append(title);
+      const roll=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      roll.setAttribute('viewBox','0 0 160 38');roll.setAttribute('class','roll');roll.setAttribute('aria-hidden','true');
+      for(const n of phrase(song,b).filter(n=>n.voice==='felt'&&n.gain>.7)){
+        const mark=document.createElementNS(roll.namespaceURI,'rect');
+        for(const [k,v] of Object.entries({x:n.beat*10,y:32-(n.midi-settings(song).root-6)*1.45,width:n.len*9,height:3,rx:1}))mark.setAttribute(k,v);
+        roll.append(mark);
+      }
+      el.append(roll);
       el.draggable=true; el.ondragstart=e=>e.dataTransfer.setData('text/phrase',String(i));
       el.ondragover=e=>e.preventDefault(); el.ondrop=e=>{
         e.preventDefault();const src=e.dataTransfer.getData('text/phrase');
@@ -42,7 +50,7 @@
     });
     if(!blocks.length)seq.textContent='点上方任意积木，从第一段开始。';
     $('play').disabled=!blocks.length; $('vary').disabled=blocks.every(b=>b.locked);
-    $('info').textContent=settings(song).bpm+' BPM　·　'+blocks.length+' 段　·　约 '+Math.round(480*blocks.length/settings(song).bpm)+' 秒';
+    $('info').textContent=settings(song).bpm+' BPM　·　'+blocks.length+' 段　·　约 '+Math.round(960*blocks.length/settings(song).bpm)+' 秒';
   }
   types.forEach(([label,sub,tone],type)=>{
     const b=button('',()=>{
@@ -55,17 +63,6 @@
   });
   $('shuffle').onclick=()=>{stop();song=seed();blocks=[0,...Array.from({length:2+seed()%4},()=>seed()%3),3].map(block);render()};
   $('vary').onclick=()=>{stop('已生成新变奏');blocks.forEach(b=>{if(!b.locked)b.seed=seed()});render()};
-  function sound(e,t,unit){
-    const osc=ctx.createOscillator(), env=ctx.createGain();
-    const f=440*2**((e.midi-69)/12), end=t+e.len*unit;
-    osc.type=({keys:'triangle',pad:'sine',bass:'triangle',hat:'square',kick:'sine'})[e.voice];
-    osc.frequency.setValueAtTime(f,t);
-    if(e.voice==='kick')osc.frequency.exponentialRampToValueAtTime(36,end);
-    env.gain.setValueAtTime(.0001,t);env.gain.exponentialRampToValueAtTime(e.gain,t+Math.min(.035,(end-t)/3));
-    env.gain.exponentialRampToValueAtTime(.0001,end);
-    osc.connect(env).connect(bus);osc.onended=()=>{osc.disconnect();env.disconnect()};
-    osc.start(t);osc.stop(end+.01);
-  }
   $('play').onclick=async()=>{
     if(playing){stop('已停止');return}
     const id=++generation;playing=true;$('play').textContent='■ 停止';
@@ -73,19 +70,24 @@
       ctx??=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();
       if(id!==generation)return;
       bus=ctx.createGain();bus.gain.value=.75;bus.connect(ctx.destination);
-      const unit=60/settings(song).bpm, start=ctx.currentTime+.07;
-      const notes=blocks.flatMap((b,i)=>phrase(song,b).map(e=>({...e,beat:e.beat+i*8})));
-      let n=0,last=-1;
+      const bpm=settings(song).bpm,unit=60/bpm;
+      function prepare(i){
+        const channels=PhraseMixer.render(PhraseBank,phrase(song,blocks[i]),bpm,16);
+        const buffer=ctx.createBuffer(2,channels[0].length,PhraseMixer.rate);
+        channels.forEach((ch,n)=>buffer.copyToChannel(ch,n));
+        const src=ctx.createBufferSource();src.buffer=buffer;src.connect(bus);
+        return src;
+      }
+      const first=prepare(0),start=ctx.currentTime+.06;first.start(start);
+      let next=1,last=-1;
       function tick(){
         if(id!==generation)return;
         const pos=(ctx.currentTime-start)/unit;
-        if(pos>=8*blocks.length){stop('播放完毕');return}
-        while(n<notes.length && notes[n].beat<=pos+.22/unit){
-          const e=notes[n++];if(e.beat>=pos-.08)sound(e,Math.max(ctx.currentTime,start+e.beat*unit),unit);
-        }
-        const i=Math.max(0,Math.floor(pos/8));
+        if(pos>=16*blocks.length+.60/unit){stop('播放完毕');return}
+        if(next<blocks.length && next*16-pos<3){prepare(next).start(start+next*16*unit);next++}
+        const i=Math.min(blocks.length-1,Math.max(0,Math.floor(pos/16)));
         if(last!==i){$('sequence').children[last]?.classList.remove('active');$('sequence').children[i].classList.add('active');last=i;$('status').textContent='正在播放：'+(i+1)+' · '+types[blocks[i].type][0]}
-        $('progress').value=Math.max(0,pos/(blocks.length*8));timer=requestAnimationFrame(tick);
+        $('progress').value=Math.max(0,pos/(blocks.length*16));timer=requestAnimationFrame(tick);
       }
       tick();
     }catch{if(id===generation)stop('未能启动声音，请检查浏览器音频设置后重试')}

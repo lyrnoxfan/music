@@ -12,10 +12,10 @@ test('各段均有界且按拍排序；收尾回主音',()=>{
     const events=phrase(seed,{type,seed:seed*271});
     assert.ok(events.length);
     events.forEach((e,i)=>{
-      assert.ok(e.beat>=0 && e.len>0 && e.beat+e.len<=8 && e.midi>=0 && e.midi<=127);
+      assert.ok(e.beat>=0 && e.len>0 && e.beat+e.len<=16 && e.midi>=0 && e.midi<=127);
       assert.ok(!i || events[i-1].beat<=e.beat);
     });
     assert.equal(events.some(e=>e.voice==='kick'),type===1 || type===2);
-    if(type===3)assert.equal(events.filter(e=>e.voice==='keys').at(-1).midi,settings(seed).root+12);
+    if(type===3)assert.equal(events.filter(e=>e.voice==='felt' && e.gain>.7).at(-1).midi,settings(seed).root+12);
   }
 });
