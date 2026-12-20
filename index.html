@@ -1,28 +1,20 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f3ec"><title>画一首歌</title>
-<link rel="stylesheet" href="./blocks/style.css"></head><body>
-<div class="wrap">
-<header><a class="brand" href="#">画一首歌</a><span class="muted">拉一条线，就是一首曲子</span></header>
-<main>
-<section class="hero" aria-labelledby="title"><h1 id="title">拉一条线，<br>就是一首<em>歌</em>。</h1>
-<p class="intro">线画得越高，这件乐器就越活跃；画得低，它就安静下来。挑几种乐器，给它们各画一条线，按下播放。</p></section>
-
-<section class="deck" aria-label="编曲台">
-  <div class="row"><span class="label">心情</span><div class="chips" id="moods"></div></div>
-  <div class="row"><span class="label">节奏</span><div class="chips" id="rhythms"></div></div>
-  <div class="row"><span class="label">速度</span><input id="tempo" type="range" min="50" max="160" step="1" aria-label="速度"><output id="bpm" for="tempo"></output></div>
-  <div class="row top"><span class="label">乐器</span><div id="groups"></div></div>
-  <div class="stage"><canvas id="curve" aria-label="每件乐器的起伏线，上下拖动可以修改"></canvas><div class="legend" id="legend"></div></div>
-  <div class="row"><span class="label">形状</span><div class="chips" id="shapes"></div><span class="hint">套用到 <b id="activeName"></b></span></div>
-  <div class="transport"><button id="play" class="solid" aria-pressed="false">▶ 播放</button><button id="stop">■ 停止</button><button id="again">换一首</button><button id="reset">恢复默认</button><output id="status" aria-live="polite">按播放开始。播放时也可以拖动线条。</output></div>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f4ee"><title>一曲 · 此刻的纯音乐</title><link rel="stylesheet" href="./blocks/style.css"></head>
+<body><main>
+<header><a href="#" class="brand" aria-label="一曲首页"><span class="brand-mark">♪</span>一曲</a><span>一首只属于此刻的纯音乐</span></header>
+<section class="intro"><span class="eyebrow">A LITTLE SONG, JUST FOR NOW</span><h1>下一首歌，<br>还没有人听过。</h1><p>选一个心情，定一个节奏。剩下的，交给旋律。</p></section>
+<section class="maker" aria-label="生成一首纯音乐">
+  <div class="choice"><div class="label"><span>01</span>今天想听什么？</div><div id="moods" class="moods" role="group" aria-label="选择心情"></div></div>
+  <div class="choice"><div class="label"><span>02</span>脚步要多快？</div><div id="rhythms" class="rhythms" role="group" aria-label="选择节奏"></div></div>
+  <button id="generate" class="generate"><span>✦</span> 生成并播放</button><p class="note">不必懂乐理。不喜欢，就再写一首。</p>
 </section>
-
-<details class="files"><summary>导出与保存</summary>
-  <p class="hint">这个浏览器会记住当前的作品。要带走或分享，可以导出工程文件、整首音频或 MIDI。</p>
-  <div class="chips"><button id="export-wav">导出音频 WAV</button><button id="export-midi">导出 MIDI</button><button id="export-project">导出工程</button><button id="import-project">打开工程</button><input type="file" hidden id="project-file" accept=".json,application/json"></div>
-</details>
+<section id="player" class="player" aria-label="音乐播放器">
+  <div class="player-top"><div id="cover" class="cover" aria-hidden="true"><span>♪</span><i></i><i></i><i></i></div><div class="track"><span class="now">NOW PLAYING</span><h2 id="track-title">等一段旋律发生</h2><p id="track-meta">选好心情，点一下开始</p></div><button id="download" class="download" disabled aria-label="下载当前歌曲">↓ <span>下载</span></button></div>
+  <canvas id="wave" aria-label="正在播放的声音波形"></canvas>
+  <div class="transport"><button id="play" class="play" disabled aria-label="播放">▶</button><div class="timeline"><input id="seek" type="range" min="0" max="1000" value="0" disabled aria-label="播放进度"><div class="time"><span id="elapsed">00:00</span><span id="duration">--:--</span></div></div></div>
+  <p id="status" class="status" role="status" aria-live="polite">每次生成，都是一首新的曲子。</p>
+</section>
+<footer><span>为散步、发呆，和不想说话的时刻。</span><button id="save" disabled>保存曲谱</button></footer>
 </main>
-<footer><span>画一首歌 · 拉线编曲</span><span class="muted">无需账号 · 点击后才发声 · 作品保存在你的设备</span></footer>
-</div>
-<script src="./samples/manifest.js"></script><script src="./blocks/music.js"></script><script src="./blocks/engine.js"></script><script src="./blocks/app.js"></script>
+<script src="./samples/manifest.js"></script><script src="./blocks/themes.js"></script><script src="./blocks/composer.js"></script><script src="./blocks/player.js"></script><script src="./blocks/app.js"></script>
 </body></html>

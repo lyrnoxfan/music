@@ -1,55 +1,28 @@
-# 画一首歌
+# 一曲
 
-**拉一条线，就是一首曲子。** 选几种乐器，给它们各画一条起伏线：线越高，这件乐器越活跃；画得低，它就安静下来。按下播放，一首新曲就排好了。纯静态网页，不需要账号和后端。
+一个只做纯音乐的网页：选心情、选节奏，点一下「生成并播放」。
 
-## 怎么用
+旋律以六首完整手写作品的四小节乐句为基础。每首新歌选择主题、调性、配器和六段结构（陈述、回答、再现、过门、高潮、尾声），不会随机打散旋律音。伴奏只使用当前和弦的和弦音，尾声回到主音。音色来自 FluidR3_GM 与回声工坊合成器，均为 MIT 许可。
 
-1. 选**心情**（五种调式与速度范围）和**节奏**（轻拍、漫步、舞曲、摇摆），拖动滑块定速度。
-2. 在**乐器**里点选想用的乐器，最多同时打开 12 件；再点一次就关掉。
-3. 在图上上下拖动，修改当前乐器（图上高亮的那条线）的起伏；点图上的乐器名可以换成编辑另一件。
-4. 按**播放**。播放时拖动线条，编曲会在下一小节跟着变。**换一首**换掉旋律和和弦，乐器和线保持不变。
-
-导出音频（WAV）、MIDI 或工程文件在页面底部的「导出与保存」里；工程文件可以再次打开。
-
-## 乐器
-
-81 种乐器，分旋律、和声、低音、打击四类：
-
-- **旋律**乐器演奏主旋律。第一件打开的旋律乐器唱主线，之后的旋律乐器在高八度或低八度轻声重叠。
-- **和声**乐器演奏当前小节的和弦：持续型的乐器（弦乐、风琴、铺底）弹长和弦，其余弹分解和弦。
-- **低音**乐器演奏和弦根音，线高时加上五度和过渡音。
-- **打击**乐器按所选节奏演奏，线的高度决定鼓点的疏密。
-
-采样来自 [FluidR3_GM](https://fluidsynth.org/)（Frank Wen，MIT 许可）与仓库最初的回声工坊合成器（MIT 许可），许可原文在 `samples/` 目录。每种乐器在音域内取三到四个采样，播放时最多变调几个半音。
-
-## 它是怎样作曲的
-
-- 旋律由一个个单小节的**音型**组成，这些音型取自最初六首手写小曲的 48 个小节。生成时重新组合音型，并让每个整拍都落在当前和弦的音上。
-- 和声是每种心情预设的四小节和弦进行，每段重复一次成为八小节，一首歌共六段。
-- 每件乐器的曲线决定它每一小节的活跃程度：太低时不发声，往上是稀疏的音型，最高处是完整的节奏与八度重叠。
-- 生成器的约束以最初六首小曲为参照，由 `tests/music.test.cjs` 检查。
-
-## 开发
-
-```
-index.html              页面
-blocks/music.js        作曲规则：心情、节奏、音型、曲线到音符
-blocks/engine.js       采样加载、播放调度、WAV 与 MIDI 导出
-blocks/app.js          界面
-samples/               采样与 manifest.js
-tools/build_samples.py 合成回声工坊的九种音色
-tools/build_bank.py    从 FluidR3_GM.sf2 抽取其余 72 种乐器，并合并成一份清单
-tools/deploy.cjs       整理站点目录并部署到 Cloudflare
-tests/                 作曲、导出、调度、界面流程测试
-```
+## 本地开发
 
 ```bash
-npm install          # jsdom 用于界面测试，wrangler 用于部署
+python3 -m http.server 8000
+# http://localhost:8000
+npm install
 npm test
-python3 tools/build_samples.py && python3 tools/build_bank.py   # 重新生成采样库（需要 numpy）
-CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npm run deploy   # 发布到 music.lyrnox.com
 ```
 
-本地查看：在仓库目录运行 `python3 -m http.server 8000`，访问 http://localhost:8000 。采样通过 HTTP 加载，所以需要经服务器打开，而不是直接双击文件。
+## 部署
 
-代码以 MIT 许可提供，见 `LICENSE`。
+```bash
+CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… npm run deploy
+```
+
+静态文件部署到 Cloudflare Workers Assets，自定义域名为 music.lyrnox.com。页面不依赖账号、后端接口、外部字体或音频服务。
+
+- `blocks/themes.js`：完整乐句与和弦。
+- `blocks/composer.js`：主题选择、调性、配器、段落结构。
+- `blocks/player.js`：Web Audio 播放、暂停、进度、WAV 混音。
+- `blocks/app.js`：页面交互。
+- `deploy/`：Cloudflare 部署配置与入口脚本。
