@@ -1,6 +1,6 @@
 const Lab = (() => {
   const A = typeof AudioEngine === 'undefined' ? require('./player.js') : AudioEngine;
-  const DEFAULT_STEPS = 32, MIN_STEPS = 8, MAX_STEPS = 512, HARD_LIMIT = 128, SCALE = [0, 2, 4, 7, 9];
+  const DEFAULT_STEPS = 32, MIN_STEPS = 4, MAX_STEPS = 1024, HARD_LIMIT = 128, SCALE = [0, 2, 4, 7, 9];
   const PAD = { top: 16, bottom: 50, rest: 26 }; // lane geometry, shared by drawing and hit-testing
   const FAMILIES = [['lead', '旋律'], ['harmony', '和声'], ['bass', '低音'], ['drum', '打击']];
   const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -88,7 +88,7 @@ const Lab = (() => {
     return list[Math.round(level * (list.length - 1))];
   }
 
-  function initial() { return { bpm: 88, steps: DEFAULT_STEPS, parts: [{ id: 'flute', on: true, notes: defaultNotes('flute') }, { id: 'felt', on: true, notes: defaultNotes('felt') }] }; }
+  function initial() { return { bpm: 88, steps: DEFAULT_STEPS, retrigger: false, parts: [{ id: 'flute', on: true, notes: defaultNotes('flute') }, { id: 'felt', on: true, notes: defaultNotes('felt') }] }; }
   // No practical ceiling on the user side: instruments can be added freely and can repeat.
   // The next instrument is the one used the fewest times, so repeated additions spread evenly.
   function add(state) {
@@ -111,19 +111,19 @@ const Lab = (() => {
     for (const p of state.parts) if (p.on) for (const n of p.notes) if (n !== null) ids.add(A.sampleId(p.id, n));
     return [...ids];
   }
-  /* Lengthen every line by `by` cells (null = rest): the sketch has no fixed size. */
-  function grow(state, by = 16) {
-    const next = Math.min(MAX_STEPS, (state.steps || DEFAULT_STEPS) + by);
-    const add = next - (state.steps || DEFAULT_STEPS);
-    if (add <= 0) return state;
-    state.steps = next; state.parts.forEach(p => { while (p.notes.length < next) p.notes.push(null); });
+  /* The sketch has no fixed size: set any length, padding or trimming the lines at the end. */
+  function resize(state, steps) {
+    const next = Math.max(MIN_STEPS, Math.min(MAX_STEPS, Math.round(steps)));
+    state.steps = next;
+    state.parts.forEach(p => { while (p.notes.length < next) p.notes.push(null); p.notes.length = next; });
     return state;
   }
+  function grow(state, by = 16) { return resize(state, (state.steps || DEFAULT_STEPS) + by); }
   function validate(raw) {
     if (!raw || !Number.isInteger(raw.bpm) || raw.bpm < 60 || raw.bpm > 130 || !Array.isArray(raw.parts) || !raw.parts.length || raw.parts.length > HARD_LIMIT) throw Error('草稿格式不正确');
     const steps = raw.steps === undefined ? (raw.parts[0]?.notes?.length ?? 0) : raw.steps;
     if (!Number.isInteger(steps) || steps < MIN_STEPS || steps > MAX_STEPS) throw Error('草稿长度不正确');
-    return { bpm: raw.bpm, steps, parts: raw.parts.map(p => {
+    return { bpm: raw.bpm, steps, retrigger: raw.retrigger === true, parts: raw.parts.map(p => {
       const v = p && voice(p.id), allowed = v ? scaleNotes(v.id) : [];
       if (!v || typeof p.on !== 'boolean' || !Array.isArray(p.notes) || p.notes.length !== steps || p.notes.some(n => n !== null && !allowed.includes(n))) throw Error('草稿音符不正确');
       return { id: p.id, on: p.on, notes: p.notes.slice() };
@@ -146,13 +146,14 @@ const Lab = (() => {
     function schedule(ticket) {
       if (!playing || ticket !== epoch) return;
       const total = state.steps || DEFAULT_STEPS, step = 30 / state.bpm; // one cell = half a beat
+      const retrigger = !!state.retrigger;
       while (next < total && start + next * step < ctx.currentTime + .22) {
         const i = next++, at = start + i * step;
         state.parts.forEach((part, index) => {
           const n = part.notes[i]; if (!part.on || n === null) return;
-          // A run of the same note is held as ONE sound: only its first step starts a note.
-          if (i > 0 && part.notes[i - 1] === n) return;
-          let run = 1; while (i + run < total && part.notes[i + run] === n) run++;
+          // With 同音重弹 off, a run of the same note is held as ONE sound (only its first step starts).
+          if (!retrigger && i > 0 && part.notes[i - 1] === n) return;
+          let run = 1; if (!retrigger) while (i + run < total && part.notes[i + run] === n) run++;
           load(A.sampleId(part.id, n)).then(buffer => {
             if (!playing || ticket !== epoch || ctx.currentTime > at + .1) return;
             // Pitch comes from the instrument sample nearest to the note.
@@ -190,6 +191,6 @@ const Lab = (() => {
     }
     return { play, stop, ctx, get playing() { return playing; } };
   }
-  return { DEFAULT_STEPS, MIN_STEPS, MAX_STEPS, HARD_LIMIT, PAD, grow, FAMILIES, VOICES, noteName, initial, add, ordinal, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
+  return { DEFAULT_STEPS, MIN_STEPS, MAX_STEPS, HARD_LIMIT, PAD, grow, resize, FAMILIES, VOICES, noteName, initial, add, ordinal, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
 })();
 if (typeof module !== 'undefined') module.exports = Lab;

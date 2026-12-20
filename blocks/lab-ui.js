@@ -8,6 +8,9 @@
   const tone = id => AudioEngine.patches[id].color || '#3156d9';
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
   const status = text => { $('lab-status').textContent = text; };
+  const LEN_MIN = 4, LEN_MAX = 1024;
+  const sliderToLen = v => Math.round(LEN_MIN * Math.pow(LEN_MAX / LEN_MIN, v / 1000));
+  const lenToSlider = n => Math.round(1000 * Math.log(Math.max(LEN_MIN, n) / LEN_MIN) / Math.log(LEN_MAX / LEN_MIN));
 
   function drawLane(canvas, part) {
     const ratio = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight, { top, bottom, rest } = Lab.PAD;
@@ -17,19 +20,23 @@
     const X = i => (i + .5) / N * w, Y = n => n === null ? h - rest / 2 - 2 : single ? midY : top + (1 - list.indexOf(n) / (list.length - 1)) * (h - bottom);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.fillStyle = '#fbf9f0'; g.fillRect(0, 0, w, h);
-    g.lineWidth = 1;
-    for (let i = 0; i < 4; i++) { const y = Math.round(top + i / 3 * (h - bottom)) + .5; g.strokeStyle = '#ebe6d4'; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    for (let i = 0; i <= N; i++) { const x = Math.round(i / N * w) + .5; g.strokeStyle = '#f1eddf'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h - rest); g.stroke(); }
     g.fillStyle = '#f3eedd'; g.fillRect(0, h - rest, w, rest);
     g.font = '10px system-ui'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#b2a992'; g.fillText(single ? '敲' : '高', 8, top - 4); g.fillText('留白', 8, h - rest - 9);
-    g.beginPath(); part.notes.forEach((n, i) => i ? g.lineTo(X(i), Y(n)) : g.moveTo(X(i), Y(n)));
     g.lineJoin = g.lineCap = 'round';
-    g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 3; g.stroke();
-    part.notes.forEach((n, i) => {
-      g.beginPath(); g.arc(X(i), Y(n), n === null ? 2.5 : 4.5, 0, 6.2832);
-      if (on && n !== null) { g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = color; g.stroke(); }
-      else { g.fillStyle = on ? '#c9bda0' : '#cdc7b5'; g.fill(); }
-    });
+    // No grid: one smooth curve for each stretch of sounding notes, rests leave gaps.
+    const yAt = i => Y(part.notes[i]);
+    for (let i0 = 0; i0 < N; ) {
+      if (part.notes[i0] === null) { i0++; continue; }
+      let i1 = i0; while (i1 + 1 < N && part.notes[i1 + 1] !== null) i1++;
+      if (i0 === i1) { g.beginPath(); g.arc(X(i0), yAt(i0), 4, 0, 6.2832); g.fillStyle = on ? color : '#cdc7b5'; g.fill(); }
+      else {
+        g.beginPath(); g.moveTo(X(i0), yAt(i0));
+        for (let k = i0 + 1; k <= i1; k++) { const xc = (X(k - 1) + X(k)) / 2, yc = (yAt(k - 1) + yAt(k)) / 2; g.quadraticCurveTo(X(k - 1), yAt(k - 1), xc, yc); }
+        g.quadraticCurveTo(X(i1), yAt(i1), X(i1), yAt(i1));
+        g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 3; g.stroke();
+      }
+      i0 = i1 + 1;
+    }
     if (playhead >= 0) { const x = X(playhead); g.fillStyle = '#c9502b1c'; g.fillRect(x - 14, 0, 28, h); g.fillStyle = '#c9502b'; g.fillRect(x - 1, 0, 2, h); }
   }
   function redraw() { document.querySelectorAll('.pitch-line').forEach((c, i) => { if (state.parts[i]) drawLane(c, state.parts[i]); }); }
@@ -88,6 +95,8 @@
     $('lab-count').textContent = `${state.parts.length} 件乐器 · ${state.parts.filter(p => p.on).length} 件在合奏`;
     $('lab-tempo').value = state.bpm; $('lab-bpm').textContent = state.bpm;
     $('lab-length').textContent = state.steps || (state.parts[0]?.notes.length ?? 0);
+    $('lab-size').value = String(lenToSlider(state.steps));
+    $('lab-retrigger').checked = !!state.retrigger;
     redraw();
   }
   function playState() { const playing = !!player?.playing; $('lab-play').textContent = playing ? '■ 停止' : '▶ 播放合奏'; $('lab-play').classList.toggle('on', playing); }
@@ -105,7 +114,9 @@
   $('lab-play').onclick = toggle;
   $('lab-random').onclick = () => { Lab.randomize(state, random()); save(); render(); status('每件乐器都换了一条新线。点「播放合奏」听听看。'); };
   $('add-instrument').onclick = () => { stop(); const id = Lab.add(state); if (id) { save(); render(); status(`已加入${voice(id).name}。同一种乐器可以加多件，一起叠加更厚。`); } };
-  $('lab-extend').onclick = () => { Lab.grow(state, 16); save(); render(); status(`已延长到 ${state.steps} 格。可以一直加，也可以随时接着画。`); };
+  $('lab-size').oninput = e => { $('lab-length').textContent = sliderToLen(+e.target.value); };
+  $('lab-size').onchange = e => { Lab.resize(state, sliderToLen(+e.target.value)); save(); render(); status(`线路长度 ${state.steps} 格。`); };
+  $('lab-retrigger').onchange = e => { state.retrigger = e.target.checked; save(); status(e.target.checked ? '同音重弹：相邻同音每格重新发音。' : '同音连奏：相邻同音合成一个长音。'); };
   $('lab-reset').onclick = () => { stop(); state = Lab.initial(); save(); render(); status('已恢复初始的两件乐器。'); };
   $('lab-tempo').oninput = e => { state.bpm = +e.target.value; $('lab-bpm').textContent = state.bpm; save(); };
   document.querySelectorAll('[data-mode]').forEach(tab => tab.onclick = () => {

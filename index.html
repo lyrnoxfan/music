@@ -37,12 +37,12 @@
     <button id="lab-random" class="lab-random">🎲 随机画线</button>
     <label class="lab-tempo">速度 <input id="lab-tempo" type="range" min="60" max="130" value="88" aria-label="速度"><output id="lab-bpm">88</output></label>
     <span id="lab-count" class="lab-count"></span>
-    <span class="lab-len">长度 <output id="lab-length">32</output> 格 <button id="lab-extend" class="lab-extend" title="在末尾接上 16 格">＋16 格</button></span>
+    <span class="lab-len">长度 <output id="lab-length">32</output> 格</span><input id="lab-size" class="lab-size" type="range" min="0" max="1000" value="333" aria-label="线路长度"><label class="lab-retrig"><input id="lab-retrigger" type="checkbox"> 同音重弹</label>
     <button id="lab-reset" class="lab-reset" title="恢复初始的两件乐器">重置</button>
   </div>
   <div id="instruments" class="instruments"></div>
   <button id="add-instrument" class="add-instrument">＋ 加一件乐器</button>
-  <p class="lab-hint">不必担心跑调——音高会轻轻吸附到五声音阶，怎么画都合得来。没有小节：一条线循环播放，按「＋16 格」可以一直延长。</p>
+  <p class="lab-hint">不必担心跑调——音高会轻轻吸附到五声音阶，怎么画都合得来。没有小节：一条线循环播放，拖「长度」可以自由拉长或缩短。</p>
   <p id="lab-status" class="lab-status" role="status" aria-live="polite">先拖动一条线，或者点「随机画线」。</p>
 </section>
 

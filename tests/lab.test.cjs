@@ -53,7 +53,7 @@ test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { 
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), { url: 'https://lab.test/', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window;
   const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
   w.AudioContext = class { constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 1 }; } createBufferSource() { return node({ playbackRate: {} }); } };
-  w.HTMLCanvasElement.prototype.getContext = () => ({ setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillText() {}, createLinearGradient: () => ({ addColorStop() {} }) });
+  w.HTMLCanvasElement.prototype.getContext = () => ({ setTransform() {}, clearRect() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {}, arc() {}, fill() {}, fillText() {}, createLinearGradient: () => ({ addColorStop() {} }) });
   w.HTMLCanvasElement.prototype.setPointerCapture = () => {};
   Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientWidth', { get() { return 600; } }); Object.defineProperty(w.HTMLCanvasElement.prototype, 'clientHeight', { get() { return 180; } });
   w.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 180 });
@@ -114,4 +114,21 @@ test('长度可变：默认 32 格，可以一直延长', () => {
   st.parts[0].notes[47] = Lab.scaleNotes(st.parts[0].id)[0]; Lab.validate(st);
   assert.throws(() => Lab.validate({ ...st, steps: 9999 }));
   const empty = { bpm: 88, steps: 32, parts: [{ id: 'flute', on: true, notes: Array(32).fill(null) }] }; assert.equal(Lab.validate(empty).steps, 32);
+});
+
+test('同音重弹开关：开启后相邻同音每格都重新发音', async () => {
+  const created = [];
+  const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
+  class FakeCtx { constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 1 }; } createBufferSource() { created.push(1); return node({ playbackRate: { value: 1 } }); } }
+  const previous = globalThis.window; globalThis.window = { AudioContext: FakeCtx };
+  try {
+    const state = { bpm: 60, steps: 16, retrigger: true, parts: [{ id: 'flute', on: true, notes: [64, 64, null, null, null, null, null, null, null, null, null, null, null, null, null, null] }] };
+    const p = Lab.player(state, async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(44 + 400) }), () => {}, () => {});
+    try {
+      await p.play(); await new Promise(r => setTimeout(r, 20));
+      assert.equal(created.length, 1);
+      p.ctx.currentTime = .4; await new Promise(r => setTimeout(r, 60));
+      assert.equal(created.length, 2, 'both equal steps start separately when 同音重弹 is on');
+    } finally { p.stop(); }
+  } finally { globalThis.window = previous; }
 });

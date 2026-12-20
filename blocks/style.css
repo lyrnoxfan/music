@@ -38,3 +38,5 @@ footer{display:flex;justify-content:space-between;gap:16px;padding:22px 2px 36px
 
 .lab-len{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}.lab-len output{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}.lab-extend{border:1px solid var(--line2);background:#fbfaf4;border-radius:10px;padding:5px 9px;font-size:12px;color:var(--ink)}.lab-extend:hover{border-color:var(--accent);color:var(--accent)}
 @media(max-width:580px){.lab-len{order:5;font-size:11px}}
+.lab-size{width:110px;accent-color:var(--accent2)}.lab-retrig{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap;cursor:pointer}.lab-retrig input{width:15px;height:15px;accent-color:var(--accent2)}
+@media(max-width:580px){.lab-size{flex:1;width:auto;min-width:80px}.lab-retrig{font-size:11px}}
