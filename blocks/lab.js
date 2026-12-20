@@ -156,22 +156,27 @@ const Lab = (() => {
           let run = 1; if (!retrigger) while (i + run < total && part.notes[i + run] === n) run++;
           load(A.sampleId(part.id, n)).then(buffer => {
             if (!playing || ticket !== epoch || ctx.currentTime > at + .1) return;
-            // Pitch comes from the instrument sample nearest to the note.
-            const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
             const rate = 2 ** ((n - A.rootOf(part.id, n)) / 12);
-            source.buffer = buffer; source.playbackRate.value = rate;
             const vol = voice(part.id).family === 'lead' ? .32 : .28;
             const natural = buffer.duration ? buffer.duration / rate : 1e9;
-            const hold = Math.max(.05, Math.min(run * step, natural - .02)), t0 = Math.max(at, ctx.currentTime);
-            // Short attack and release: notes join each other instead of clicking.
-            gain.gain.setValueAtTime(0, t0);
-            gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(.02, hold * .3));
-            gain.gain.setValueAtTime(vol, t0 + Math.max(hold - .07, .022));
-            gain.gain.linearRampToValueAtTime(0, t0 + hold + .05);
-            pan.pan.value = (index % 5 - 2) * .14;
-            source.connect(gain); gain.connect(pan); pan.connect(master);
-            const item = { source, gain }; active.add(item); source.onended = () => { active.delete(item); source.disconnect(); gain.disconnect(); pan.disconnect(); };
-            source.start(t0); source.stop(t0 + hold + .07);
+            const span = Math.max(step * .5, run * step);
+            // A held note longer than its sample is tiled, so it never drops to silence.
+            const chunk = Math.max(.05, Math.min(span, natural * .92));
+            for (let off = 0; off < span - .01; off += chunk) {
+              const t0 = Math.max(at + off, ctx.currentTime);
+              // 同音重弹: let each note ring a little into the next one so the line stays connected.
+              const hold = Math.min(chunk, span - off) + (retrigger ? Math.min(step * .45, natural * .25) : 0);
+              const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+              source.buffer = buffer; source.playbackRate.value = rate;
+              gain.gain.setValueAtTime(0, t0);
+              gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(.02, hold * .3));
+              gain.gain.setValueAtTime(vol, t0 + Math.max(hold - .07, .022));
+              gain.gain.linearRampToValueAtTime(0, t0 + hold + .05);
+              pan.pan.value = (index % 5 - 2) * .14;
+              source.connect(gain); gain.connect(pan); pan.connect(master);
+              const item = { source, gain }; active.add(item); source.onended = () => { active.delete(item); source.disconnect(); gain.disconnect(); pan.disconnect(); };
+              source.start(t0); source.stop(t0 + hold + .07);
+            }
           }).catch(() => {});
         });
         setTimeout(() => { if (playing && ticket === epoch) onStep(i); }, Math.max(0, (at - ctx.currentTime) * 1000));

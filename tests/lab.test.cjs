@@ -96,7 +96,7 @@ test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { 
 test('同音连格合成一个长音，不逐格重触发', async () => {
   const created = [];
   const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} }, pan: { value: 0 }, stop() {}, start() {} }, extra);
-  class FakeCtx { constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 1 }; } createBufferSource() { const n = node({ playbackRate: { value: 1 } }); created.push(n); return n; } }
+  class FakeCtx { constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 5 }; } createBufferSource() { const n = node({ playbackRate: { value: 1 } }); created.push(n); return n; } }
   const previous = globalThis.window; globalThis.window = { AudioContext: FakeCtx };
   try {
     const state = { bpm: 60, steps: 16, parts: [{ id: 'flute', on: true, notes: [64, 64, 64, null, null, null, null, null, null, null, null, null, null, null, null, null] }] };
@@ -130,5 +130,19 @@ test('同音重弹开关：开启后相邻同音每格都重新发音', async ()
       p.ctx.currentTime = .4; await new Promise(r => setTimeout(r, 60));
       assert.equal(created.length, 2, 'both equal steps start separately when 同音重弹 is on');
     } finally { p.stop(); }
+  } finally { globalThis.window = previous; }
+});
+
+test('同音连奏的长音超过采样时长会续接，不会中途静音', async () => {
+  const starts = [];
+  const node = extra => Object.assign({ connect() {}, disconnect() {}, gain: { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} }, pan: { value: 0 }, stop() {}, start(t) { starts.push(Math.round(t * 100) / 100); } }, extra);
+  class FakeCtx { constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; } resume() { return Promise.resolve(); } createGain() { return node(); } createDynamicsCompressor() { return node({ threshold: {}, ratio: {} }); } createStereoPanner() { return node(); } createBuffer() { return { copyToChannel() {}, duration: 1 }; } createBufferSource() { return node({ playbackRate: { value: 1 } }); } }
+  const previous = globalThis.window; globalThis.window = { AudioContext: FakeCtx };
+  try {
+    const state = { bpm: 60, steps: 16, parts: [{ id: 'flute', on: true, notes: [64, 64, 64, 64, 64, 64, 64, 64, null, null, null, null, null, null, null, null] }] };
+    const p = Lab.player(state, async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(44 + 400) }), () => {}, () => {});
+    try { await p.play(); await new Promise(r => setTimeout(r, 20)); } finally { p.stop(); }
+    assert.ok(starts.length >= 4, 'a long hold is tiled into several sounds: ' + starts.length);
+    for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] <= 1.3, 'no silent gap');
   } finally { globalThis.window = previous; }
 });
