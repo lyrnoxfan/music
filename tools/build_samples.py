@@ -2,7 +2,9 @@
 
 The recipes are the Echo Workshop oscillators (gen/echo.py at 399fa57, MIT).
 Melodic patches are rendered every STRIDE semitones and pitch-shifted at most
-one semitone in the browser; drums are rendered once.
+one semitone in the browser; drums are rendered once. The bass-36, bass-46, bass-54 and kick-36 recordings selected for the
+Draw a Song redesign are kept as versioned input assets rather than resynthesized,
+so the full bank remains reproducible without changing their sound.
 
     python3 tools/build_samples.py                 # full bank -> samples/
     python3 tools/build_samples.py --quick /tmp/b  # sparse bank for smoke tests
@@ -14,6 +16,10 @@ import numpy as np
 
 RATE = 22050
 STRIDE = 2
+# These four redesign recordings replaced the old oscillator output in 43d7b58.
+# Store the authoritative inputs separately so regeneration does not overwrite them.
+OVERRIDES = Path(__file__).resolve().parent / "workshop-overrides"
+OVERRIDE_NAMES = {"bass-36.wav", "bass-46.wav", "bass-54.wav", "kick-36.wav"}
 PATCHES = [
     dict(id="felt", name="毡音钢琴", duration=2.1, low=48, high=86, color="#426554", voice="lead"),
     dict(id="wood", name="木片琴", duration=1.0, low=48, high=86, color="#a36547", voice="lead"),
@@ -96,11 +102,11 @@ def build(out, stride, quick):
     for patch in PATCHES:
         notes = range(patch["low"], patch["high"] + 1, stride if patch["voice"] != "drum" else 1)
         for note in ([] if quick and patch["voice"] == "drum" and patch["id"] == "snare" else notes):
-            raw = wav(pcm(patch, note, .8, RATE))
+            name = f"{patch['id']}-{note}.wav"
+            raw = (OVERRIDES / name).read_bytes() if name in OVERRIDE_NAMES else wav(pcm(patch, note, .8, RATE))
             digest = hashlib.sha256(raw).hexdigest()
             assert digest not in hashes, "duplicate sample: " + patch["id"] + str(note)
             hashes.add(digest)
-            name = f"{patch['id']}-{note}.wav"
             (out / name).write_bytes(raw)
             files.append(dict(id=f"{patch['id']}-{note}", bytes=len(raw), sha256=digest))
             audio += len(raw)
