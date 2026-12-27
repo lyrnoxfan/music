@@ -82,6 +82,11 @@ test('内嵌乐器面板、无限添加重复乐器、分别编辑与合奏', { 
     assert.notDeepEqual(state().map(p => p.notes.join()), drawn); assert.ok(state().every(p => p.notes.some(n => n !== null)));
     const afterAll = state().map(p => p.notes.join()); cards()[1].querySelector('.reroll').click();
     assert.notEqual(state()[1].notes.join(), afterAll[1]); assert.equal(state()[0].notes.join(), afterAll[0]);
+    $('lab-size').value = 500;
+    $('lab-size').dispatchEvent(new w.Event('change'));
+    cards()[0].querySelector('.reroll').click();
+    assert.equal(state()[0].notes.length, 64);
+    assert.equal(Lab.validate(JSON.parse(w.localStorage.getItem('one-song.sketch.v3'))).steps, 64);
     // The add button stays enabled however many instruments there are.
     for (let i = 0; i < 30; i++) $('add-instrument').click();
     assert.equal(state().length, 32); assert.equal(cards().length, 32);

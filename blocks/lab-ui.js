@@ -8,7 +8,7 @@
   const tone = id => AudioEngine.patches[id].color || '#3156d9';
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
   const status = text => { $('lab-status').textContent = text; };
-  const LEN_MIN = 4, LEN_MAX = 1024;
+  const LEN_MIN = Lab.MIN_STEPS, LEN_MAX = Lab.MAX_STEPS;
   const sliderToLen = v => Math.round(LEN_MIN * Math.pow(LEN_MAX / LEN_MIN, v / 1000));
   const lenToSlider = n => Math.round(1000 * Math.log(Math.max(LEN_MIN, n) / LEN_MIN) / Math.log(LEN_MAX / LEN_MIN));
 
@@ -36,6 +36,16 @@
       }
       i0 = i1 + 1;
     }
+    // Mark audible attacks, including each repeated note when enabled.
+    if (on && w / N >= 6) {
+      g.fillStyle = color;
+      part.notes.forEach((note, i) => {
+        if (note === null || (!state.retrigger && i && note === part.notes[i - 1])) return;
+        g.beginPath();
+        g.arc(X(i), Y(note), 3, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
     if (hover && hover.part === part && hover.i < N) {
       const hx = X(hover.i); g.save(); g.globalAlpha = .55; g.strokeStyle = on ? color : '#cdc7b5'; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(hx, 4); g.lineTo(hx, h - rest); g.stroke(); g.restore();
       if (part.notes[hover.i] !== null) { g.beginPath(); g.arc(hx, yAt(hover.i), 6, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = on ? color : '#cdc7b5'; g.stroke(); }
@@ -51,28 +61,42 @@
     return step;
   }
   function button(text, label, action, cls) { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); b.title = label; b.className = cls; b.onclick = action; return b; }
-  function closePickers() { document.querySelectorAll('.picker.open').forEach(p => p.classList.remove('open')); }
+  function closePickers() { document.querySelectorAll('.picker.open').forEach(p => {
+    p.classList.remove('open');
+    p.previousElementSibling.setAttribute('aria-expanded', 'false');
+  }); }
   function card(part) {
     const el = document.createElement('article');
     el.className = 'instrument' + (part.on ? '' : ' muted'); el.style.setProperty('--tone', tone(part.id));
     const head = document.createElement('div'); head.className = 'instrument-head';
     const swatch = document.createElement('i'); swatch.className = 'swatch';
     const nth = Lab.ordinal(state, part), total = state.parts.filter(p => p.id === part.id).length;
-    const nameButton = button('', `更换乐器，当前 ${voice(part.id).name}`, e => { e.stopPropagation(); closePickers(); picker.classList.toggle('open'); }, 'voice-btn');
+    const nameButton = button('', `更换乐器，当前 ${voice(part.id).name}`, e => {
+      e.stopPropagation();
+      const open = picker.classList.contains('open');
+      closePickers();
+      if (open) return;
+      if (!picker.childElementCount) populatePicker();
+      picker.classList.add('open');
+      nameButton.setAttribute('aria-expanded', 'true');
+    }, 'voice-btn');
     nameButton.innerHTML = `<strong>${voice(part.id).name}</strong><span>${total > 1 ? ' · 第 ' + nth + ' 件' : Object.fromEntries(Lab.FAMILIES)[voice(part.id).family]}</span>`;
     const picker = document.createElement('div'); picker.className = 'picker';
-    for (const [family, label] of Lab.FAMILIES) {
-      const group = document.createElement('div'); group.className = 'picker-group';
-      const title = document.createElement('h4'); title.textContent = label; group.append(title);
-      const grid = document.createElement('div'); grid.className = 'picker-grid';
-      Lab.VOICES.filter(v => v.family === family).forEach(v => {
-        const item = button(v.name, `换成${v.name}`, () => { closePickers(); if (v.id === part.id) { status(`${v.name}已经在用了。`); return; } const from = part.id; part.id = v.id; part.notes = Lab.remap(part.notes, from, v.id); save(); render(); status(`已换成${v.name}，线的形状保持不变。`); }, 'picker-item' + (v.id === part.id ? ' current' : ''));
-        if (v.id === part.id) item.setAttribute('aria-pressed', 'true');
-        grid.append(item);
-      });
-      group.append(grid); picker.append(group);
+    nameButton.setAttribute('aria-expanded', 'false');
+    function populatePicker() {
+      for (const [family, label] of Lab.FAMILIES) {
+        const group = document.createElement('div'); group.className = 'picker-group';
+        const title = document.createElement('h4'); title.textContent = label; group.append(title);
+        const grid = document.createElement('div'); grid.className = 'picker-grid';
+        Lab.VOICES.filter(v => v.family === family).forEach(v => {
+          const item = button(v.name, `换成${v.name}`, () => { closePickers(); if (v.id === part.id) { status(`${v.name}已经在用了。`); return; } const from = part.id; part.id = v.id; part.notes = Lab.remap(part.notes, from, v.id); save(); render(); status(`已换成${v.name}，线的形状保持不变。`); }, 'picker-item' + (v.id === part.id ? ' current' : ''));
+          if (v.id === part.id) item.setAttribute('aria-pressed', 'true');
+          grid.append(item);
+        });
+        group.append(grid); picker.append(group);
+      }
     }
-    const reroll = button('🎲', '只重画' + voice(part.id).name + '这一条线', () => { part.notes = Lab.randomLine(part.id, random()); save(); render(); status(`${voice(part.id).name}换了一条新线。`); }, 'icon-btn reroll');
+    const reroll = button('🎲', '只重画' + voice(part.id).name + '这一条线', () => { part.notes = Lab.randomLine(part.id, random(), state.steps); save(); render(); status(`${voice(part.id).name}换了一条新线。`); }, 'icon-btn reroll');
     const toggle = button('', (part.on ? '关闭' : '开启') + voice(part.id).name, () => { part.on = !part.on; save(); render(); }, 'icon-btn toggle'); toggle.textContent = part.on ? '出声' : '静音'; toggle.setAttribute('aria-pressed', String(part.on));
     const remove = button('×', '移除' + voice(part.id).name, () => { stop(); state.parts.splice(state.parts.indexOf(part), 1); save(); render(); }, 'icon-btn remove'); remove.disabled = state.parts.length === 1;
     head.append(swatch, nameButton, picker, reroll, toggle, remove);
@@ -95,32 +119,60 @@
   }
   function render() {
     $('instruments').replaceChildren(...state.parts.map(card));
+    $('add-instrument').disabled = state.parts.length >= Lab.HARD_LIMIT;
     $('add-instrument').textContent = '＋ 再加一件乐器';
     $('lab-count').textContent = `${state.parts.length} 件乐器 · ${state.parts.filter(p => p.on).length} 件在合奏`;
     $('lab-tempo').value = state.bpm; $('lab-bpm').textContent = state.bpm;
     $('lab-length').textContent = state.steps || (state.parts[0]?.notes.length ?? 0);
     $('lab-size').value = String(lenToSlider(state.steps));
-    $('lab-retrigger').checked = !!state.retrigger;
+    showMode();
     redraw();
   }
-  function playState() { const playing = !!player?.playing; $('lab-play').textContent = playing ? '■ 停止' : '▶ 播放合奏'; $('lab-play').classList.toggle('on', playing); }
-  function stop() { if (player) { player.stop(); player = null; } playhead = -1; playState(); redraw(); }
+  function showMode() {
+    $('lab-retrigger').checked = state.retrigger;
+    $('lab-articulation').textContent = state.retrigger ? '每格重新起音' : '连续同音合成长音';
+  }
+  function playState() {
+    const button = $('lab-play');
+    button.textContent = player?.playing ? '■ 停止' : player ? '取消加载' : '▶ 播放合奏';
+    button.classList.toggle('on', !!player);
+  }
+  function stop() {
+    player?.dispose();
+    player = null;
+    playhead = -1;
+    playState();
+    redraw();
+  }
   async function toggle() {
-    if (player?.playing) { stop(); status('已停止。'); return; }
+    if (player) { stop(); status('已停止。'); return; }
     if (!state.parts.some(p => p.on && p.notes.some(n => n !== null))) { status('先打开一件乐器，并给它的线上画出音高。'); return; }
-    window.dispatchEvent(new Event('demo:pause')); stop();
+    window.dispatchEvent(new Event('demo:pause'));
+    let current = null;
     try {
       status('正在准备音色…');
-      player = Lab.player(state, id => fetch('samples/' + id + '.wav'), step => { playhead = step; redraw(); }, () => { player = null; playhead = -1; playState(); redraw(); });
-      await player.play(); playState(); status('正在循环合奏。拖动任何一条线，下一遍就会用上新的音高。');
-    } catch (e) { stop(); status(e.message || '声音没有启动，请再试一次。'); }
+      current = Lab.player(state, id => fetch('samples/' + id + '.wav'), step => {
+        playhead = step;
+        redraw();
+      }, null, status);
+      player = current;
+      playState();
+      await current.play();
+      if (current !== player) return;
+      playState();
+      status('正在循环合奏。播放时可以继续画线。');
+    } catch (e) {
+      if (current !== player) return;
+      stop();
+      status(e.message || '声音没有启动，请再试一次。');
+    }
   }
   $('lab-play').onclick = toggle;
   $('lab-random').onclick = () => { Lab.randomize(state, random()); save(); render(); status('每件乐器都换了一条新线。点「播放合奏」听听看。'); };
   $('add-instrument').onclick = () => { stop(); const id = Lab.add(state); if (id) { save(); render(); status(`已加入${voice(id).name}。同一种乐器可以加多件，一起叠加更厚。`); } };
   $('lab-size').oninput = e => { $('lab-length').textContent = sliderToLen(+e.target.value); };
   $('lab-size').onchange = e => { Lab.resize(state, sliderToLen(+e.target.value)); save(); render(); status(`线路长度 ${state.steps} 格。`); };
-  $('lab-retrigger').onchange = e => { state.retrigger = e.target.checked; save(); status(e.target.checked ? '同音重弹：相邻同音每格重新发音。' : '同音连奏：相邻同音合成一个长音。'); };
+  $('lab-retrigger').onchange = e => { state.retrigger = e.target.checked; showMode(); redraw(); save(); status(e.target.checked ? '同音重弹：相邻同音每格重新发音。' : '同音连奏：相邻同音合成一个长音。'); };
   $('lab-reset').onclick = () => { stop(); state = Lab.initial(); save(); render(); status('已恢复初始的两件乐器。'); };
   $('lab-tempo').oninput = e => { state.bpm = +e.target.value; $('lab-bpm').textContent = state.bpm; save(); };
   document.querySelectorAll('[data-mode]').forEach(tab => tab.onclick = () => {
@@ -129,12 +181,18 @@
     try { localStorage.setItem('one-song.mode', lab ? 'lab' : 'demo'); } catch {}
     if (lab) { window.dispatchEvent(new Event('demo:pause')); render(); } else stop();
   });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelector('.picker.open')?.previousElementSibling.focus();
+      closePickers();
+    }
+  });
   document.addEventListener('click', () => closePickers());
-  window.addEventListener('keydown', e => { if (e.code === 'Space' && !$('lab-view').hidden && !e.target.matches('input,textarea,select,button')) { e.preventDefault(); toggle(); } });
+  window.addEventListener('keydown', e => { if (!e.repeat && e.code === 'Space' && !$('lab-view').hidden && !e.target.matches('input,textarea,select,button')) { e.preventDefault(); toggle(); } });
   window.addEventListener('lab:stop', stop);
   window.addEventListener('resize', () => { if (!$('lab-view').hidden) redraw(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && player?.playing) stop(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && player) stop(); });
   render();
   try { if (localStorage.getItem('one-song.mode') === 'lab') document.querySelector('[data-mode="lab"]').click(); } catch {}
-  window.labDiagnostics = () => ({ parts: state.parts.map(p => ({ id: p.id, on: p.on, notes: p.notes.slice() })), bpm: state.bpm, playing: !!player?.playing });
+  window.labDiagnostics = () => ({ parts: state.parts.map(p => ({ id: p.id, on: p.on, notes: p.notes.slice() })), bpm: state.bpm, steps: state.steps, retrigger: state.retrigger, playing: !!player?.playing });
 })();

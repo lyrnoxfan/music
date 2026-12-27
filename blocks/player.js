@@ -16,23 +16,30 @@ const AudioEngine = (() => {
     return [...ids];
   }
 
-  function create(song, fetcher, hooks = {}) {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-    const master = ctx.createGain(), compressor = ctx.createDynamicsCompressor(), analyser = ctx.createAnalyser();
-    master.gain.value = .95; compressor.threshold.value = -14; compressor.knee.value = 10; compressor.ratio.value = 4; analyser.fftSize = 256;
-    master.connect(compressor); compressor.connect(analyser); analyser.connect(ctx.destination);
-    const cache = new Map(), active = new Set(), mix = S.render(song), step = 60 / song.bpm / 4;
-    let playing = false, epoch = 0, timer = null, startAt = 0, elapsed = 0, next = 0;
-    async function sample(id) {
+  function sampleLoader(ctx, fetcher) {
+    const cache = new Map();
+    return function sample(id) {
       if (cache.has(id)) return cache.get(id);
       const promise = fetcher(id).then(async response => {
         if (!response.ok) throw Error('音色加载失败');
         const pcm = decode(new Uint8Array(await response.arrayBuffer())), buffer = ctx.createBuffer(1, pcm.length, RATE);
         buffer.copyToChannel(pcm, 0); return buffer;
+      }).catch(error => {
+        cache.delete(id);
+        throw error;
       });
       cache.set(id, promise);
-      try { return await promise; } catch (e) { cache.delete(id); throw e; }
-    }
+      return promise;
+    };
+  }
+
+  function create(song, fetcher, hooks = {}) {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    const master = ctx.createGain(), compressor = ctx.createDynamicsCompressor(), analyser = ctx.createAnalyser();
+    master.gain.value = .95; compressor.threshold.value = -14; compressor.knee.value = 10; compressor.ratio.value = 4; analyser.fftSize = 256;
+    master.connect(compressor); compressor.connect(analyser); analyser.connect(ctx.destination);
+    const sample = sampleLoader(ctx, fetcher), active = new Set(), mix = S.render(song), step = 60 / song.bpm / 4;
+    let playing = false, epoch = 0, timer = null, startAt = 0, elapsed = 0, next = 0;
     function silence() {
       for (const voice of active) { try { voice.gain.gain.cancelScheduledValues(ctx.currentTime); voice.gain.gain.setTargetAtTime(0, ctx.currentTime, .012); voice.source.stop(ctx.currentTime + .08); } catch {} }
       active.clear();
@@ -59,14 +66,32 @@ const AudioEngine = (() => {
       if (next >= S.PHRASES * S.STEPS && ctx.currentTime >= startAt + S.PHRASES * S.STEPS * step + .8) stop('播放完毕');
     }
     async function prepare() { await ctx.resume(); await Promise.all(used(song).map(sample)); }
+    function begin(ticket) {
+      playing = true;
+      if (elapsed >= S.duration(song)) elapsed = 0;
+      startAt = ctx.currentTime + .08 - elapsed;
+      next = Math.ceil(elapsed / step);
+      timer = setInterval(() => schedule(ticket), 25);
+      schedule(ticket);
+    }
     async function play() {
       if (playing) { pause(); return false; }
-      await ctx.resume(); playing = true; const ticket = ++epoch; startAt = ctx.currentTime + .08 - elapsed; next = Math.floor(elapsed / step);
-      timer = setInterval(() => schedule(ticket), 25); schedule(ticket); return true;
+      const ticket = ++epoch;
+      await ctx.resume();
+      if (ticket !== epoch) return false;
+      begin(ticket);
+      return true;
     }
-    function pause() { if (!playing) return; elapsed = Math.max(0, Math.min(S.duration(song), ctx.currentTime - startAt)); playing = false; epoch++; clearInterval(timer); silence(); }
+    function pause() {
+      epoch++;
+      if (!playing) return;
+      elapsed = Math.max(0, Math.min(S.duration(song), ctx.currentTime - startAt));
+      playing = false;
+      clearInterval(timer);
+      silence();
+    }
     function stop(message) { playing = false; epoch++; clearInterval(timer); silence(); elapsed = 0; hooks.onEnd?.(message); }
-    function seek(fraction) { const was = playing; if (was) pause(); elapsed = clamp01(fraction) * S.duration(song); if (was) play(); return elapsed; }
+    function seek(fraction) { const was = playing; if (was) pause(); elapsed = clamp01(fraction) * S.duration(song); if (was && fraction < 1) begin(++epoch); return elapsed; }
     function dispose() { stop(); ctx.close(); }
     return { prepare, play, pause, stop, seek, dispose, ctx, analyser, get playing() { return playing; }, get elapsed() { return playing ? Math.max(0, ctx.currentTime - startAt) : elapsed; }, get duration() { return S.duration(song); } };
   }
@@ -87,6 +112,6 @@ const AudioEngine = (() => {
     for (let i = 0; i < length; i++) { v.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i] * gain)) * 32767, true); v.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i] * gain)) * 32767, true); }
     return bytes;
   }
-  return { create, used, wav, decode, sampleId, rootOf, patches };
+  return { sampleLoader, create, used, wav, decode, sampleId, rootOf, patches };
 })();
 if (typeof module !== 'undefined') module.exports = AudioEngine;

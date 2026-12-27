@@ -130,68 +130,165 @@ const Lab = (() => {
     }) };
   }
 
-  function player(state, fetcher, onStep, onEnd) {
+  // Crossfade into the frames preceding loopStart, so the wrap is continuous.
+  function sustainLoop(buffer) {
+    const data = buffer.getChannelData?.(0);
+    if (data) {
+      const start = Math.floor(data.length * .3), end = Math.floor(data.length * .7);
+      const fade = Math.min(start, Math.round(buffer.sampleRate * .04));
+      for (let i = 0; i < fade; i++) {
+        const t = (i + 1) / fade;
+        data[end - fade + i] = data[end - fade + i] * (1 - t) + data[start - fade + i] * t;
+      }
+    }
+    return buffer;
+  }
+
+  function player(state, fetcher, onStep, onEnd, onError) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     const master = ctx.createGain(), compressor = ctx.createDynamicsCompressor();
-    master.gain.value = .9; compressor.threshold.value = -12; compressor.ratio.value = 4; master.connect(compressor); compressor.connect(ctx.destination);
-    const cache = new Map(), active = new Set();
-    let playing = false, epoch = 0, timer = null, start = 0, next = 0;
-    async function load(id) {
-      if (!cache.has(id)) cache.set(id, fetcher(id).then(async r => {
-        if (!r.ok) throw Error('音色加载失败');
-        const pcm = A.decode(new Uint8Array(await r.arrayBuffer())), buffer = ctx.createBuffer(1, pcm.length, 22050); buffer.copyToChannel(pcm, 0); return buffer;
-      }).catch(e => { cache.delete(id); throw e; }));
-      return cache.get(id);
+    master.gain.value = .9;
+    compressor.threshold.value = -12;
+    compressor.ratio.value = 4;
+    master.connect(compressor);
+    compressor.connect(ctx.destination);
+    const load = A.sampleLoader(ctx, fetcher);
+    const loops = new WeakMap(), lanes = new Map(), active = new Set();
+    let playing = false, epoch = 0, timer, nextAt, next;
+
+    function loopBuffer(buffer) {
+      if (!buffer.getChannelData) return buffer;
+      if (!loops.has(buffer)) {
+        const copy = ctx.createBuffer(1, buffer.length, buffer.sampleRate);
+        copy.copyToChannel(buffer.getChannelData(0), 0);
+        loops.set(buffer, sustainLoop(copy));
+      }
+      return loops.get(buffer);
     }
+
+    function release(item, at) {
+      if (!item?.source) return;
+      const end = Math.max(ctx.currentTime + .012, at);
+      item.gain.gain.setValueAtTime(item.volume, Math.max(ctx.currentTime, end - .035));
+      item.gain.gain.linearRampToValueAtTime(0, end);
+      item.source.stop(end);
+    }
+
+    function schedulePart(part, index, i, at, ticket) {
+      const previous = lanes.get(part);
+      const note = part.on ? part.notes[i] : null;
+      const id = part.id;
+      const same = previous && previous.id === id && previous.note === note;
+      if (same && !state.retrigger) {
+        if (previous.drum || previous.sustain) return;
+        // Switching off mid-run should keep the attack already in progress.
+        if (active.has(previous)) {
+          previous.source.loop = true;
+          previous.sustain = true;
+          return;
+        }
+      }
+      // End the previous envelope before the next attack, even on a live mode change.
+      release(previous, at - (same ? .012 : 0));
+      lanes.delete(part);
+      if (note === null) return;
+
+      const family = voice(id).family;
+      const repeated = family !== 'drum' && part.notes[(i + 1) % part.notes.length] === note;
+      const sustain = !state.retrigger && repeated;
+      const item = { id, note, sustain, drum: family === 'drum' };
+      lanes.set(part, item);
+      load(A.sampleId(id, note)).then(buffer => {
+        if (!playing || ticket !== epoch || lanes.get(part) !== item) return;
+        if (ctx.currentTime > at + .1) { lanes.delete(part); return; }
+        const t = Math.max(at, ctx.currentTime);
+        const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+        const rate = 2 ** ((note - A.rootOf(id, note)) / 12);
+        source.playbackRate.value = rate;
+        source.buffer = sustain ? loopBuffer(buffer) : buffer;
+        if (family !== 'drum') {
+          source.loop = sustain;
+          source.loopStart = buffer.duration * .3;
+          source.loopEnd = buffer.duration * .7;
+        }
+        const volume = family === 'lead' ? .32 : .28;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(volume, t + (family === 'drum' ? .002 : .012));
+        pan.pan.value = index === 0 ? 0 : (index % 2 ? -1 : 1) * (.14 + .07 * (Math.floor((index - 1) / 2) % 3));
+        source.connect(gain);
+        gain.connect(pan);
+        pan.connect(master);
+        Object.assign(item, { source, gain, volume, start: t });
+        active.add(item);
+        source.onended = () => {
+          active.delete(item);
+          source.disconnect();
+          gain.disconnect();
+          pan.disconnect();
+        };
+        source.start(t);
+      }).catch(error => {
+        if (ticket !== epoch || lanes.get(part) !== item) return;
+        lanes.delete(part);
+        onError?.(error.message);
+      });
+    }
+
     function schedule(ticket) {
       if (!playing || ticket !== epoch) return;
-      const total = state.steps || DEFAULT_STEPS, step = 30 / state.bpm; // one cell = half a beat
-      const retrigger = !!state.retrigger;
-      while (next < total && start + next * step < ctx.currentTime + .22) {
-        const i = next++, at = start + i * step;
-        state.parts.forEach((part, index) => {
-          const n = part.notes[i]; if (!part.on || n === null) return;
-          // With 同音重弹 off, a run of the same note is held as ONE sound (only its first step starts).
-          if (!retrigger && i > 0 && part.notes[i - 1] === n) return;
-          let run = 1; if (!retrigger) while (i + run < total && part.notes[i + run] === n) run++;
-          load(A.sampleId(part.id, n)).then(buffer => {
-            if (!playing || ticket !== epoch || ctx.currentTime > at + .1) return;
-            const rate = 2 ** ((n - A.rootOf(part.id, n)) / 12);
-            const vol = voice(part.id).family === 'lead' ? .32 : .28;
-            const natural = buffer.duration ? buffer.duration / rate : 1e9;
-            const span = Math.max(step * .5, run * step);
-            const t0 = Math.max(at, ctx.currentTime);
-            const hold = retrigger ? Math.min(step * 1.25, natural * .95) : span;
-            const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
-            source.buffer = buffer; source.playbackRate.value = rate;
-            // 同音连奏: one long sound. If it outlasts the sample, loop the sample's middle — no re-attack.
-            if (!retrigger && span > natural * .92 && buffer.duration) { source.loop = true; source.loopStart = buffer.duration * .25; source.loopEnd = buffer.duration * .95; }
-            gain.gain.setValueAtTime(0, t0);
-            gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(.02, hold * .3));
-            gain.gain.setValueAtTime(vol, t0 + Math.max(hold - .07, .022));
-            gain.gain.linearRampToValueAtTime(0, t0 + hold + .05);
-            pan.pan.value = (index % 5 - 2) * .14;
-            source.connect(gain); gain.connect(pan); pan.connect(master);
-            const item = { source, gain }; active.add(item); source.onended = () => { active.delete(item); source.disconnect(); gain.disconnect(); pan.disconnect(); };
-            source.start(t0); source.stop(t0 + hold + .07);
-          }).catch(() => {});
-        });
-        setTimeout(() => { if (playing && ticket === epoch) onStep(i); }, Math.max(0, (at - ctx.currentTime) * 1000));
+      const total = state.steps || DEFAULT_STEPS, step = 30 / state.bpm;
+      // Advance from the last boundary. Tempo edits cannot move past beats.
+      if (nextAt < ctx.currentTime - .1) {
+        const missed = Math.ceil((ctx.currentTime - .1 - nextAt) / step);
+        next += missed;
+        nextAt += missed * step;
       }
-      // The sketch loops, so a line can be redrawn while it is sounding.
-      if (next >= total) { start += total * step; next = 0; }
+      while (nextAt < ctx.currentTime + .22) {
+        const i = next % total, at = nextAt;
+        state.parts.forEach((part, index) => schedulePart(part, index, i, at, ticket));
+        setTimeout(() => {
+          if (playing && ticket === epoch) onStep(i);
+        }, Math.max(0, (at - ctx.currentTime) * 1000));
+        next = (i + 1) % total;
+        nextAt += step;
+      }
     }
     async function play() {
-      await ctx.resume(); await Promise.all(used(state).map(load));
-      playing = true; const ticket = ++epoch; start = ctx.currentTime + .08; next = 0;
-      timer = setInterval(() => schedule(ticket), 25); schedule(ticket);
+      if (playing) return;
+      const ticket = ++epoch;
+      await ctx.resume();
+      if (ticket !== epoch) return;
+      await Promise.all(used(state).map(load));
+      if (ticket !== epoch) return;
+      playing = true;
+      nextAt = ctx.currentTime + .08;
+      next = 0;
+      timer = setInterval(() => schedule(ticket), 25);
+      schedule(ticket);
     }
     function stop() {
-      playing = false; epoch++; clearInterval(timer);
-      for (const item of active) { try { item.gain.gain.setTargetAtTime(0, ctx.currentTime, .01); item.source.stop(ctx.currentTime + .06); } catch {} }
-      active.clear(); onStep(-1); onEnd?.();
+      playing = false;
+      epoch++;
+      clearInterval(timer);
+      lanes.clear();
+      for (const { source, gain, start } of active) {
+        if (start >= ctx.currentTime) {
+          source.stop(ctx.currentTime);
+          continue;
+        }
+        gain.gain.cancelScheduledValues?.(ctx.currentTime);
+        gain.gain.setTargetAtTime(0, ctx.currentTime, .005);
+        source.stop(ctx.currentTime + .03);
+      }
+      active.clear();
+      onStep(-1);
+      onEnd?.();
     }
-    return { play, stop, ctx, get playing() { return playing; } };
+    function dispose() {
+      stop();
+      setTimeout(() => ctx.close?.(), 50);
+    }
+    return { play, stop, dispose, ctx, get playing() { return playing; } };
   }
   return { DEFAULT_STEPS, MIN_STEPS, MAX_STEPS, HARD_LIMIT, PAD, grow, resize, FAMILIES, VOICES, noteName, initial, add, ordinal, defaultNotes, randomLine, randomize, remap, scaleNotes, pitchAt, used, validate, player };
 })();
